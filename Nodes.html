@@ -1058,7 +1058,14 @@ function placeTopic(orb,i){
  beadData.set([p[0],p[1],p[2],orb.hiddenDetail?-1:size],i)
 }
 let pointer=null,fxTime=0,bursts=[]
+const pinnedOrbits=new Set()
 function placeOrbs(dt){
+ pinnedOrbits.clear()
+ for(const orb of orbs){
+  if(!orb.active)continue
+  // A moving parent would carry its active child along.
+  for(let id=orb.id;id!=null;id=families.get(id)?.parent)pinnedOrbits.add(id)
+ }
  const target=drag?drag.hit:pick(pointer)
  const aspect=c.width/c.height,scale=Math.min(1,aspect)
  for(const orb of orbs){
@@ -1073,7 +1080,7 @@ function placeOrbs(dt){
  // Circular two-body orbits. Equal density gives mass proportional to radius cubed.
  const distance=host.radius*(lane?3.45:2.32)
  const omega=Math.sqrt(18*host.radius**3/distance**3)
- const fixed=follows(tracked,orb.id)
+ const fixed=pinnedOrbits.has(orb.id)||follows(tracked,orb.id)
  const braking=fixed||follows(target,orb.id)
  orb.rate=fixed?0:braking?Math.max(0,orb.rate-dt/.14):Math.min(1,orb.rate+dt/.35)
  let tick=paused?0:dt*levels.moon*orb.rate
@@ -1094,7 +1101,7 @@ function placeOrbs(dt){
  x=.015*aspect*5.77;y=(hudEnabled?.081:.19)*5.77;z=.48;diameter=(hudEnabled?2.08:1.42)*k
  if(tag>2){
  const tilt=tag-3,r=k*(hudEnabled?1.94+.25*tilt:1.07+.23*tilt)
- const fixed=follows(tracked,orb.id)
+ const fixed=pinnedOrbits.has(orb.id)||follows(tracked,orb.id)
  const braking=fixed||follows(target,orb.id)
  orb.rate=fixed?0:braking?Math.max(0,orb.rate-dt/.17):Math.min(1,orb.rate+dt/.38)
  let advance=paused?0:dt*levels.orbit*orb.rate
