@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scribbles</title>
+<!--
+  Auto-index for GitHub Pages.
+  On load it asks the GitHub API for this repo's file tree and links every
+  .html file it finds (except this one and anything in node_modules or a
+  hidden folder). Add a demo, push, and it shows up here — nothing to edit.
+
+  The owner/repo are worked out from the Pages URL (owner.github.io/repo).
+  If you serve this from a custom domain, set them here instead:
+-->
+<meta name="gh-owner" content="ruttyj">
+<meta name="gh-repo" content="Scribbles">
+<style>
+  :root {
+    --bg: #0d0d0f;
+    --ink: #ecebe6;
+    --dim: #8b8a85;
+    --line: #26262a;
+    --accent: #ffb547;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); }
+  body {
+    font: 15px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    max-width: 880px; margin: 0 auto; padding: 72px 24px 96px;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 48px; }
+  h1 {
+    font: 600 clamp(40px, 8vw, 72px)/1 Georgia, "Times New Roman", serif;
+    font-style: italic; letter-spacing: -0.02em; margin: 0;
+  }
+  h1 span { color: var(--accent); }
+  header a { color: var(--dim); text-decoration: none; font-size: 13px; }
+  header a:hover { color: var(--ink); }
+  h2 {
+    font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.12em;
+    color: var(--dim); margin: 40px 0 8px;
+  }
+  ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+  li { border-bottom: 1px solid var(--line); }
+  li a {
+    display: grid; grid-template-columns: 2.5em 1fr auto; gap: 12px; align-items: baseline;
+    padding: 16px 4px; color: inherit; text-decoration: none; transition: padding .15s, color .15s;
+  }
+  li a:hover, li a:focus-visible { padding-left: 14px; color: var(--accent); outline: none; }
+  .n { color: var(--dim); font-size: 12px; }
+  .t { font-size: 18px; }
+  .f { color: var(--dim); font-size: 12px; text-align: right; }
+  .msg { color: var(--dim); padding: 16px 4px; }
+  .msg a { color: var(--accent); }
+  @media (max-width: 560px) {
+    li a { grid-template-columns: 2em 1fr; }
+    .f { grid-column: 2; text-align: left; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Scribbles<span>.</span></h1>
+  <a id="repo-link" href="#">source ↗</a>
+</header>
+<main id="list"><p class="msg">Loading demos…</p></main>
+
+<script>
+(() => {
+  const meta = n => document.querySelector(`meta[name="${n}"]`)?.content;
+  const host = location.hostname;
+  const seg = location.pathname.split('/').filter(Boolean);
+
+  // owner.github.io/repo/... → owner, repo. Otherwise fall back to the meta tags.
+  let owner = meta('gh-owner'), repo = meta('gh-repo');
+  if (host.endsWith('.github.io')) {
+    owner = host.split('.')[0];
+    repo = seg.length && !seg[0].includes('.') ? seg[0] : `${owner}.github.io`;
+  }
+  const base = host.endsWith('.github.io') && repo !== `${owner}.github.io` ? `/${repo}/` : './';
+
+  const list = document.getElementById('list');
+  document.getElementById('repo-link').href = `https://github.com/${owner}/${repo}`;
+
+  const SKIP = p =>
+    p === 'index.html' ||
+    p.split('/').some(s => s === 'node_modules' || s.startsWith('.') || s.startsWith('_'));
+
+  const pretty = path =>
+    path.split('/').pop().replace(/\.html?$/i, '').replace(/[-_]+/g, ' ');
+
+  const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  const cache = {
+    get(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch { return null; } },
+    set(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+
+  async function getFiles() {
+    const key = `tree:${owner}/${repo}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    const r = await fetch(`https://api.github.com/repos/${owner}/${repo}/git/trees/HEAD?recursive=1`);
+    if (!r.ok) throw new Error(`GitHub API ${r.status}`);
+    const files = (await r.json()).tree
+      .filter(e => e.type === 'blob' && /\.html?$/i.test(e.path) && !SKIP(e.path))
+      .map(e => e.path)
+      .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+    cache.set(key, files);
+    return files;
+  }
+
+  // Read just the start of each page to pull its <title>, without downloading the whole demo.
+  async function getTitle(path) {
+    const key = `title:${path}`;
+    const hit = cache.get(key);
+    if (hit) return hit;
+    try {
+      const ctrl = new AbortController();
+      const r = await fetch(base + path.split('/').map(encodeURIComponent).join('/'),
+        { headers: { Range: 'bytes=0-8191' }, signal: ctrl.signal });
+      const reader = r.body.getReader();
+      let text = '';
+      const dec = new TextDecoder();
+      while (text.length < 8192) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        text += dec.decode(value, { stream: true });
+        if (/<\/title>/i.test(text)) break;
+      }
+      ctrl.abort();
+      const m = text.match(/<title[^>]*>([^<]*)<\/title>/i);
+      const t = m && m[1].trim();
+      if (t) cache.set(key, t);
+      return t || null;
+    } catch { return null; }
+  }
+
+  function render(files) {
+    if (!files.length) { list.innerHTML = '<p class="msg">No demos yet.</p>'; return; }
+    const groups = {};
+    for (const f of files) {
+      const dir = f.includes('/') ? f.slice(0, f.lastIndexOf('/')) : '';
+      (groups[dir] ||= []).push(f);
+    }
+    let i = 0, html = '';
+    for (const dir of Object.keys(groups).sort((a, b) => (a !== '') - (b !== '') || a.localeCompare(b))) {
+      if (dir) html += `<h2>${esc(dir)}/</h2>`;
+      html += '<ul>' + groups[dir].map(f => {
+        i++;
+        const href = f.split('/').map(encodeURIComponent).join('/');
+        return `<li><a href="${href}" data-path="${esc(f)}">
+          <span class="n">${String(i).padStart(2, '0')}</span>
+          <span class="t">${esc(pretty(f))}</span>
+          <span class="f">${esc(f.split('/').pop())}</span></a></li>`;
+      }).join('') + '</ul>';
+    }
+    list.innerHTML = html;
+
+    list.querySelectorAll('a[data-path]').forEach(async a => {
+      const t = await getTitle(a.dataset.path);
+      if (t) a.querySelector('.t').textContent = t;
+    });
+  }
+
+  getFiles().then(render).catch(err => {
+    list.innerHTML = `<p class="msg">Couldn't load the file list (${esc(err.message)}).
+      Browse the <a href="https://github.com/${owner}/${repo}">repository</a> instead.</p>`;
+  });
+})();
+</script>
+</body>
+</html>
