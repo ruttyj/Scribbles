@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>Lumen • Particle studies</title>
+<style>
+body{margin:0;background:#01050e;color:#efffff;font:14px system-ui;overflow:hidden;user-select:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;background:radial-gradient(ellipse closest-side,#051930 0%,#06223f 55%,transparent 110%),linear-gradient(150deg,#031122,#01030a 75%)}
+canvas:active{cursor:grabbing}
+header,nav,button,aside{display:flex;align-items:center}
+header{position:fixed;inset:4vh 4vw auto;gap:12px;font-size:15px;letter-spacing:5px;font-weight:600;pointer-events:none}
+svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+header>svg{width:34px;height:34px;color:#77edff}
+aside{margin-left:auto;gap:9px}
+button,nav{background:#041122b8;border:1px solid #addef638;border-radius:32px;backdrop-filter:blur(15px)}
+button{pointer-events:auto;color:#c3daec;justify-content:center;width:42px;height:42px;cursor:pointer;font:500 14px system-ui;transition:.25s}
+button:hover{background:#39658288;color:white}
+footer{position:fixed;bottom:4vh;left:50%;transform:translateX(-50%);text-align:center}
+nav{padding:5px;gap:3px}
+nav button{width:auto;padding:0 clamp(10px,2vw,24px);gap:8px;border:0;background:none;backdrop-filter:none}
+button[aria-pressed=true]{background:#aff5ff;color:#022432;box-shadow:0 0 25px #27dfff30}
+small{display:block;color:#a2bacf;letter-spacing:.6px;margin-top:13px;white-space:nowrap;text-shadow:0 1px 4px black}
+.hide header,.hide footer{opacity:0;visibility:hidden}
+@media(max-width:380px){nav svg{display:none}}
+</style>
+<canvas aria-label="Interactive particle sculpture"></canvas>
+<header><svg viewBox="0 0 36 36"><g transform="rotate(35 18 18)"><ellipse cx="18" cy="18" rx="8" ry="17"/><ellipse cx="18" cy="18" rx="13" ry="14"/><ellipse cx="18" cy="18" rx="17" ry="8"/></g></svg>LUMEN
+<aside><button id="play" title="Pause (Space)"><svg viewBox="0 0 24 24"><path stroke-width="3" d="M8 5v14M16 5v14"/></svg></button>
+<button id="full" title="Fullscreen (F)"><svg viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></svg></button></aside></header>
+<footer><nav>
+<button aria-pressed="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/></svg>Halo</button>
+<button><svg viewBox="0 0 24 24"><path d="M2 8q5-5 10 0t10 0M2 13q5-5 10 0t10 0M2 18q5-5 10 0t10 0"/></svg>Tide</button>
+<button><svg viewBox="0 0 24 24"><path d="M11 6 5 16h14L13 6"/><circle cx="12" cy="5" r="2"/><circle cx="5" cy="17" r="2"/><circle cx="19" cy="17" r="2"/></svg>Mesh</button>
+</nav><small>Drag to orbit · Scroll to zoom · Tap to pulse</small></footer>
+<script>
+const canvas=document.querySelector('canvas'),g=canvas.getContext('webgl2',{alpha:true,antialias:true})
+if(!g){document.querySelector('small').textContent='Enable WebGL 2 to view Lumen';throw Error('WebGL unavailable')}
+const program=g.createProgram()
+function shader(type,source){
+ const s=g.createShader(type)
+ g.shaderSource(s,'#version 300 es\nprecision highp float; precision highp int;\n'+source)
+ g.compileShader(s)
+ if(!g.getShaderParameter(s,g.COMPILE_STATUS))throw Error(g.getShaderInfoLog(s))
+ g.attachShader(program,s)
+}
+shader(g.VERTEX_SHADER,`
+layout(location=0) in vec4 seed;
+uniform vec2 res,orbit;
+uniform float t,zoom,age;
+uniform vec3 mode;
+uniform int layer;
+out vec3 light;
+out float blur;
+mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,s,-s,c);}
+void main(){
+ float u=seed.x,v=seed.y,w=seed.z,h=seed.w;
+ float a=u*6.283185+t*.105;
+ float b=v*6.283185;
+ float wave=sin(3.*a+t*.53+2.*sin(b))+.55*sin(7.*a-b+t*.41);
+ float r=1.49+.22*wave+(.19+.18*sin(5.*a+t*.36))*cos(b)+.22*pow(w,6.)*sin(352.*b);
+ vec3 halo=vec3(r*cos(a),r*sin(a),.55*sin(b+2.*a)+.23*cos(4.*a+t));
+ if(w<.2){
+ float row=floor(w*100.);
+ float angle=floor(u*360.)*.01745329+t*(row<8.?.071:-.047)+.014*v;
+ float len=.5+.32*sin(angle*17.+t)+.16*cos(angle*49.);
+ float rad=row<8.?1.01+.024*row:1.84+.033*row*len;
+ halo=vec3(rad*cos(angle),rad*sin(angle),.09*sin(angle*3.)+.045*row-.37);
+ }
+ float x=(u-.5)*15.,z=(v-.5)*9.;
+ float y=.54*sin(x*1.1+z*.62+t*.51)+.36*cos(z*1.63-t*.46+x*.46)+.13*sin(3.*x+z*2.+t)+.48*pow(w,8.)*sin(h*290.);
+ vec3 tide=vec3(x,y-.29*z,z);
+ float lat=acos(2.*v-1.);
+ vec3 dir=vec3(cos(a)*sin(lat),cos(lat),sin(a)*sin(lat));
+ float shell=1.73+.14*sin(6.*dir.x+t)*cos(7.*dir.y+t*.4);
+ vec3 mesh=dir*shell*(layer==0?.18+.82*pow(w,.42):1.);
+ vec3 p=halo*mode.x+tide*mode.y+mesh*mode.z;
+ float power=.24+1.5*pow(h,6.);
+ float size=1.47+2.45*pow(h,14.);
+ float gold=step(.924,h)*step(.25,sin(a*3.+t*.35)+.3*cos(b));
+ float tint=.5+.5*sin(a*2.+b*.4+t*.5);
+ if(layer==0){
+ power*=dot(mode,vec3(.76,1.15,.42));
+ if(w<.2)power*=1.-.34*mode.x;
+ }else if(layer==3){
+ p=(seed.xyz-.5)*vec3(23.,14.,13.);
+ p.xy+=.19*vec2(sin(t*.4+h*61.),cos(t*.35+v*41.));
+ size=2.+pow(h,12.)*9.;
+ power=.13+pow(h,8.)*1.37;
+ gold=step(.96,h);
+ }else{
+ power=(layer==1?.23:2.)*dot(mode,vec3(.03,.65,1.));
+ size=5.+h*6.;
+ gold=0.;
+ }
+ float pulse=exp(-10.*pow(abs(length(p)-age*3.),2.));
+ p*=1.+.15*pulse;
+ p.yz=rot(orbit.y+.09*sin(t*.24))*p.yz;
+ p.xz=rot(orbit.x+.14*sin(t*.17))*p.xz;
+ float d=7.-p.z;
+ float scale=min(res.x,res.y)*2.02*zoom;
+ gl_Position=vec4(p.xy*scale/res-vec2(0.,.035*d),.1*d-1.,d);
+ float focus=abs(d-7.);
+ blur=smoothstep(1.1,5.8,focus);
+ float px=clamp(min(res.x,res.y)/840.,.65,2.);
+ gl_PointSize=clamp(px*size*7./d*(1.+blur*2.5),1.,90.);
+ vec3 col=mix(vec3(.025,.22,1.),vec3(.04,1.,.96),tint);
+ col=mix(col,vec3(1.,.42,.09),gold);
+ power*=.72+.28*sin(124.*h+t*1.7+v*4.);
+ light=(col+.4*pulse)*power*(1.+pulse*3.)/(1.+blur*6.);
+}`)
+shader(g.FRAGMENT_SHADER,`
+uniform int layer;
+in vec3 light;
+in float blur;
+out vec4 frag;
+void main(){
+ float f=1.;
+ if(layer!=1){
+ vec2 q=gl_PointCoord*2.-1.;
+ float r=dot(q,q);
+ f=mix(exp(-4.*r)+.13*exp(-2.*r),(.51+.5*smoothstep(.48,.77,r))*(1.-smoothstep(.72,1.,r)),blur);
+ }
+ frag=vec4(light*f,0.);
+}`)
+g.linkProgram(program)
+if(!g.getProgramParameter(program,g.LINK_STATUS))throw Error(g.getProgramInfoLog(program))
+g.useProgram(program)
+g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE)
+const U=Object.fromEntries(['res','orbit','t','age','zoom','mode','layer'].map(k=>[k,g.getUniformLocation(program,k)]))
+const random=Math.random
+function batch(layer,n,data=Float32Array.from({length:n*4},random)){
+ const buffer=g.createBuffer()
+ g.bindBuffer(g.ARRAY_BUFFER,buffer)
+ g.bufferData(g.ARRAY_BUFFER,data,g.STATIC_DRAW)
+ return ()=>{
+ g.uniform1i(U.layer,layer)
+ g.bindBuffer(g.ARRAY_BUFFER,buffer)
+ g.vertexAttribPointer(0,4,g.FLOAT,false,0,0)
+ g.drawArrays(layer===1?g.LINES:g.POINTS,0,data.length/4)
+ }
+}
+g.enableVertexAttribArray(0)
+const nodes=[],edges=[]
+for(let i=0;i<34;i++)for(let j=0;j<24;j++){
+ const k=nodes.length
+ nodes.push([(i+random())/34,(j+random())/24,random(),random()])
+ for(const other of [(k+24)%816,j<23?k+1:k-23,j<23?(k+25)%816:k])if(k<other && (other-k===24 || (j<23 && (other-k===1 || other-k===25))))edges.push(k,other)
+}
+const draw=[batch(3,6100),batch(0,210000),batch(1,0,new Float32Array(edges.flatMap(i=>nodes[i]))),batch(2,0,new Float32Array(nodes.flat()))]
+let time=0,last=0,paused=false,pulse=-10,scene=0,yaw=0,pitch=0,zoom=1,drag
+const mode=[1,0,0],buttons=[...document.querySelectorAll('nav button')]
+buttons.forEach((btn,i)=>btn.onclick=()=>{
+ scene=i;yaw=pitch=0;zoom=1
+ buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+})
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,yaw,pitch]}
+canvas.onpointermove=e=>{
+ if(!drag)return
+ yaw=drag[2]+(e.clientX-drag[0])*.006
+ pitch=drag[3]+(e.clientY-drag[1])*.006
+}
+canvas.onpointerup=()=>{if(drag&&Math.hypot(yaw-drag[2],pitch-drag[3])<.04)pulse=time;drag=null}
+canvas.onpointercancel=()=>drag=null
+canvas.onwheel=e=>zoom=Math.min(3,Math.max(.45,zoom*Math.exp(-e.deltaY*.001)))
+const play=document.querySelector('#play'),full=document.querySelector('#full')
+play.onclick=()=>{
+ paused=!paused
+ play.title=(paused?'Play':'Pause')+' (Space)'
+ play.querySelector('path').setAttribute('d',paused?'M7 5L18 12L7 19Z':'M8 5v14M16 5v14')
+}
+full.onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()
+onkeydown=e=>{
+ if(e.code==='Space'){e.preventDefault();play.click()}
+ if(e.key==='f')full.click()
+ if(e.key==='h')document.body.classList.toggle('hide')
+ if(['1','2','3'].includes(e.key))buttons[e.key-1].click()
+}
+function frame(now){
+ const dt=Math.min(.08,(now-last)/1000);last=now
+ if(!paused)time+=dt
+ const ratio=Math.min(devicePixelRatio,2,2200/Math.max(innerWidth,innerHeight))
+ const width=Math.round(innerWidth*ratio),height=Math.round(innerHeight*ratio)
+ if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;g.viewport(0,0,width,height)}
+ mode.forEach((v,i)=>mode[i]+=((scene===i?1:0)-v)*(1-Math.exp(-dt*4)))
+ g.clear(g.COLOR_BUFFER_BIT)
+ g.uniform2f(U.res,width,height);g.uniform2f(U.orbit,yaw,pitch)
+ g.uniform1f(U.t,time);g.uniform1f(U.age,time-pulse)
+ g.uniform1f(U.zoom,zoom);g.uniform3fv(U.mode,mode)
+ draw.forEach(render=>render())
+ requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
+
+
