@@ -1,0 +1,133 @@
+﻿<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Astera — City Traffic Simulator</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111827;color:white;font:14px Arial,sans-serif;overflow:hidden;--lime:#d0ff68}canvas{position:absolute;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+body:after{content:"";position:absolute;inset:0;background:linear-gradient(#060a19a8,transparent 20%,transparent 54%,#050916bf 95%);pointer-events:none}
+header,footer,section,aside{position:absolute;z-index:2;display:flex;align-items:center}header{top:4vh;left:4vw;right:4vw;gap:13px}strong{font-size:21px;letter-spacing:5px}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}header>svg{width:39px;height:36px;fill:var(--lime);stroke:none}small,summary{font:600 11px Arial;letter-spacing:1.8px;text-transform:uppercase}header small{border-left:1px solid #fff5;padding:6px 20px;color:#eee}button,select{border:0;background:none;color:white;font:600 14px Arial;cursor:pointer;border-radius:11px;height:42px;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 13px}button:hover,select:hover{background:#ffffff20}button:focus-visible,select:focus-visible{outline:2px solid var(--lime)}.glass,header button{background:#0d1323cf;border:1px solid #ffffff30;backdrop-filter:blur(20px);box-shadow:0 6px 30px #0002;border-radius:16px}header button{border-radius:50%;width:44px;height:44px;padding:0}#mode{margin-left:auto}
+section{bottom:19vh;left:4vw;display:block;text-shadow:0 2px 18px #050b19}section small{display:flex;align-items:center;gap:10px;color:var(--lime)}i{width:8px;height:8px;background:currentColor;border-radius:50%;box-shadow:0 0 12px currentColor}h1{font-size:clamp(38px,4.6vw,80px);margin:10px 0 22px;font-weight:500;letter-spacing:-.055em}
+.stats{display:flex;gap:26px;color:#ced4de;font-size:13px}.stats div+div{padding-left:25px;border-left:1px solid #fff4}b{color:white;font-size:27px;font-weight:500;font-variant-numeric:tabular-nums}em{font-style:normal;color:white}footer{bottom:5vh;left:50%;transform:translateX(-50%);padding:9px;gap:4px;white-space:nowrap}#play,.on{background:var(--lime);color:#101820}#play{padding:0;width:43px;margin-right:5px}.on{background:#ffffff24;color:var(--lime)}hr{height:25px;border:0;border-left:1px solid #fff3;margin:0 9px}label{display:flex;align-items:center;gap:8px;padding:0 10px}select{padding:0 4px}option{background:#121a2a}input{accent-color:var(--lime);width:105px;cursor:pointer}aside{right:4vw;bottom:19vh;flex-direction:column;padding:5px}aside button{width:40px;padding:0;font:24px Arial}#error{position:fixed;top:40%;left:10%;z-index:9}
+@media(max-width:740px){header small,.density{display:none}header{gap:7px}strong{font-size:16px;letter-spacing:3px}footer{flex-wrap:wrap;width:min(95vw,370px);justify-content:center;bottom:3vh}footer button{padding:0 8px}footer label:last-child{width:100%;justify-content:center;height:32px}input{width:75%}hr{margin:0 2px}section{bottom:23vh}.stats{gap:12px}.stats div+div{padding-left:12px}aside{bottom:46vh}select{font-size:12px;max-width:85px}}
+@media(max-height:540px){section{bottom:27vh}h1{font-size:32px;margin:5px 0}aside{bottom:29vh}footer{bottom:1vh}}
+
+details{position:absolute;top:calc(4vh + 55px);right:4vw;z-index:4;padding:13px 16px;max-height:72vh;overflow:auto}
+summary{cursor:pointer;color:var(--lime)}
+details form{width:min(265px,73vw);margin-top:14px}
+details label{display:grid;grid-template-columns:1fr auto;padding:6px 0}
+details input{grid-column:1/-1;width:100%;margin:0}
+details output,#phase{color:var(--lime);font-variant-numeric:tabular-nums}
+details p{font-size:13px;color:#ccd4e1;line-height:1.45;margin:9px 0}
+details button{width:100%;background:#ffffff15;height:34px}
+details select{max-width:none;font-size:13px}
+
+#gameToggle{margin-left:0;width:auto;border-radius:14px;padding:0 14px;color:var(--lime)}
+#mode{margin-left:0}
+#gameHud,#gameBar,body.playing section,body.playing aside,body.playing footer,body.playing details{display:none}
+body.playing #gameHud,body.playing #gameBar{display:flex;position:absolute;z-index:3;left:50%;transform:translateX(-50%);align-items:center;justify-content:center}
+#gameHud{top:calc(4vh + 54px);padding:10px 18px;gap:16px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+#points{color:var(--lime);font-weight:bold}
+#gameBar{bottom:4vh;gap:8px;padding:8px 12px;width:max-content;max-width:96vw;flex-wrap:wrap}
+#gameHint{text-align:center;font-size:13px}
+#gameBar label{padding:0 4px;color:#dce3ef}
+#gameBar input{width:85px}
+#tiltValue{min-width:31px;color:var(--lime)}
+#gameBar{justify-content:center}
+@media(max-width:650px){#gameHint{width:100%}#gameBar button{height:32px;padding:0 8px}#gameBar input{width:60px}}
+#restart{background:var(--lime);color:#101820}
+@media(max-width:540px){header>svg,header small{display:none}header{gap:4px}#gameToggle{padding:0 8px}#gameHud{font-size:12px;gap:8px;padding:10px}}
+
+body.playing header small{color:var(--lime);font-weight:800}
+#chain{font-weight:800;letter-spacing:1px;color:#72eaff}
+#surge{border:1px solid #73edff85;color:#acfcff;min-width:112px;letter-spacing:.5px}
+#surge:enabled{background:#71efff;color:#071826;box-shadow:0 0 22px #53ddff66}
+#gameHint{width:100%;color:#e1e6fb}
+#gameBar{width:min(96vw,740px);background:#090f21eb}
+#gameHud{background:#090f21eb;border-color:#7efaff45}
+@media(max-width:540px){#eaten{display:none}#gameBar label{width:100%;justify-content:center}#gameBar{gap:5px}#surge{min-width:95px}}
+#growth{max-width:none;font-size:13px;color:var(--lime);height:32px;background:#ffffff10}
+@media(max-width:700px){#gameBar label{width:auto}#gameBar{padding:7px;gap:5px}#gameHint{font-size:12px}}
+
+#junction{position:absolute;left:4vw;top:calc(4vh + 58px);z-index:3;padding:14px;width:min(300px,92vw);background:#0b1426ef}
+#junction[hidden],body.playing #junction,body.playing #pickHint{display:none}
+#junction small{color:#78eaff}
+#junction p{margin:10px 0;color:#e6eaf5}
+#junction button{font-size:13px;height:35px;border:1px solid #ffffff28;padding:0 9px}
+#junction #follow[aria-pressed=true]{color:var(--lime);background:#d0ff6812;border-color:#d0ff6855}
+#dismiss{float:right;width:30px}
+#junctionChoices{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#pickHint{display:block;margin-top:16px;font-size:13px;color:#fff}
+#localNote{font-size:12px;line-height:1.4}
+@media(max-width:740px){#junction{top:calc(4vh + 100px)}body:has(#junction:not([hidden])) section{display:none}}
+
+#vortex{margin-left:auto}
+#meteor,#restore,#vortex{width:auto;padding:0 12px;border-radius:14px;gap:6px}
+#meteor[aria-pressed=true],#vortex[aria-pressed=true]{background:#76eaff;color:#061626}
+body.playing #meteor,body.playing #restore,body.playing #vortex,body.playing #heads{display:none}
+body.playing #gameToggle{margin-left:auto}
+#junction{width:232px;padding:11px;z-index:5;border-color:#67eaff99}
+#junctionChoices{grid-template-columns:repeat(3,1fr);gap:4px}
+#junctionChoices button{height:46px;padding:4px;display:flex;flex-direction:column;gap:3px;font-size:11px}
+#junctionChoices button[aria-pressed=true]{background:#ffffff24;border-color:var(--lamp);color:white}
+#junctionChoices button:before{content:"";width:17px;height:17px;border-radius:50%;background:var(--lamp);box-shadow:0 0 10px var(--lamp)}
+#junction #follow{width:100%;height:28px;margin-top:6px}
+#junction p{margin:7px 0}
+#heads{position:fixed;inset:0;z-index:3;pointer-events:none}
+#heads button{pointer-events:auto;position:absolute;transform:translate(-50%,-50%);height:25px;width:25px;border-radius:50%;background:#061124dd;border:2px solid white;padding:0;box-shadow:0 0 0 3px #09101d88}
+#heads button:after{content:"";width:11px;height:11px;border-radius:50%;background:var(--lamp);box-shadow:0 0 9px var(--lamp)}
+#heads button[aria-pressed=true]{outline:3px solid #65eaff;outline-offset:3px}
+#heads button[hidden]{display:none}
+#localNote{line-height:1.2;min-height:29px}
+@media(max-width:860px){header small{display:none}}
+@media(max-width:540px){#vortex{font-size:12px;padding:0 6px}header strong{display:none}#gameToggle{margin-left:0}}
+@media(max-width:1080px){header small{display:none}}
+@media(max-width:780px){header strong,header>svg{display:none}header{flex-wrap:wrap;justify-content:center}#vortex,#mode{margin-left:0}}
+@media(max-width:570px){header{top:8px}#meteor,#restore,#gameToggle{font-size:12px;padding:0 6px}#mode,#full{width:34px;height:34px}}
+</style>
+<body>
+<header><svg viewBox="0 0 40 36"><path d="M0 34 18 2h5L10 34zm14 0 11-26 15 26H29l-5-11-4 11z"/></svg><strong>ASTERA</strong><small id="title">Traffic simulator</small>
+<button id="vortex" aria-pressed="false" title="Hold on the map to swallow objects">◎ Vortex</button><button id="meteor" aria-pressed="false" title="Click a target to throw a meteorite">Meteorite</button><button id="restore" title="Restore city and traffic" aria-label="Restore city and traffic">↺ City</button><button id="gameToggle">Play Rift Rush</button>
+<button id="mode" title="Toggle dusk and night" aria-label="Toggle dusk and night"><svg viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
+<button id="full" title="Fullscreen" aria-label="Fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button></header>
+<div id="gameHud" class="glass"><span id="chain"></span><span id="clock"></span><span id="points"></span><span id="radius"></span><span id="eaten"></span></div>
+<div id="gameBar" class="glass"><span id="gameHint"></span><button id="surge">Surge</button><label title="Changes the area gained from future captures">Growth
+<select id="growth"><option value="0.5">Slow · ½×</option><option value="1" selected>Classic · 1×</option><option value="2">Fast · 2×</option><option value="5">Wild · 5×</option></select></label>
+<label>Angle <input id="tilt" type="range" min="38" max="85" value="57"><output id="tiltValue">57°</output></label><button id="freeze">Pause</button><button id="restart">Reset round</button></div>
+<div id="heads" hidden><button id="head0" aria-label="North–south light"></button><button id="head1" aria-label="North–south light"></button><button id="head2" aria-label="East–west light"></button><button id="head3" aria-label="East–west light"></button></div>
+<div id="junction" hidden class="glass" role="region" aria-label="Intersection signals">
+<button id="dismiss" aria-label="Close intersection controls">×</button>
+<small id="junctionName"></small>
+<p id="localPhase"></p>
+<div id="junctionChoices">
+<button id="redLight" style="--lamp:#ff475c">Red</button>
+<button id="amberLight" style="--lamp:#ffb450">Amber</button>
+<button id="greenLight" style="--lamp:#31ffbe">Green</button>
+</div>
+<button id="follow">Use district</button>
+<p id="localNote"></p></div>
+<details class="glass"><summary>Simulator controls</summary>
+<form id="rules">
+<small>District signals</small><p id="localCount"></p>
+<p id="phase"></p>
+<label>Cycle<select id="cycle"><option value="auto">Automatic</option><option value="0">Hold N–S green</option><option value="1">Hold E–W green</option><option value="stop">All red</option></select></label>
+<label>N–S green<output id="nsValue"></output><input id="ns" type="range" min="5" max="60" value="13"></label>
+<label>E–W green<output id="ewValue"></output><input id="ew" type="range" min="5" max="60" value="13"></label>
+<label>Amber<output id="yellowValue"></output><input id="yellow" type="range" min="2" max="6" value="2"></label>
+<label>All-red interval<output id="clearanceValue"></output><input id="clearance" type="range" min="2" max="10" value="4"></label>
+<label>Speed limit<output id="limitValue"></output><input id="limit" type="range" min="15" max="65" value="50"></label>
+<button type="button" id="defaults">Restore traffic defaults</button>
+<p>Direction changes pass through amber and all red. Resume to advance the cycle.</p>
+<small>Camera</small>
+<p>WASD to move · Q/E down/up · Shift for speed · Drag to orbit · Right-drag to pan · Scroll to zoom. Moving leaves Chase.</p>
+</form></details>
+<section><small><i></i><span id="status">Live simulation</span></small><h1>Central District</h1>
+<div class="stats"><div><b id="count">–</b><br>Vehicles</div><div><b id="speed">–</b> <em>km/h</em><br>Avg. speed</div><div><b id="flow">–</b><em>%</em><br>In motion</div></div><span id="pickHint">Click a traffic light or intersection to change its color</span></section>
+<aside class="glass"><button id="plus" aria-label="Zoom in">+</button><button id="reset" title="Reset camera" aria-label="Reset camera"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></svg></button><button id="minus" aria-label="Zoom out">−</button></aside>
+<footer class="glass">
+<button id="play" title="Pause or play (Space)" aria-label="Pause"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path id="symbol" d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg></button>
+<button class="on" data-rate="1">1×</button><button data-rate="2">2×</button><button data-rate="4">4×</button><hr>
+<label><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 7-4v12l-7-4"/></svg><select id="view" aria-label="Camera"><option>City view</option><option>Overhead</option><option>Street</option><option>Chase</option></select></label><hr class="density">
+<label title="Traffic density"><svg viewBox="0 0 24 24"><path d="M3 17v-5l3-7h12l3 7v5H3zm1-6h16M6 14h2m8 0h2M5 17v2m14-2v2"/></svg><span class="density">Density</span><input aria-label="Traffic density" id="density" type="range" min="3" max="23" value="14"></label></footer>
+<div id="error"></div>
+<script>window.onerror=m=>document.getElementById('error').textContent=m</script>
+<script src="three.js"></script><script src="city.js"></script>
+</body></html>
