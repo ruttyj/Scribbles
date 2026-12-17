@@ -150,7 +150,7 @@ const sessionNodes=[]
 const tokenTiles=[]
 const tokenLifetime=18
 let tileProduction=1
-let tileMode='follow',historyCount
+let tileMode='respawn',historyCount
 const sessionOrbit=1.98
 let sessionRevision=0,hoveredSession=null,focusedSession=null
 const jarvis=document.getElementById('jarvis')
@@ -2464,7 +2464,7 @@ env.decode().then(()=>{
 <label id="tileControls">Tile mode<select id="tileMode">
 <option value="follow">Follow agent</option>
 <option value="history">History</option>
-<option value="respawn">Respawn bands</option>
+<option value="respawn" selected>Respawn bands</option>
 </select></label>
 <p id="tileHelp"></p><p id="historyCount" hidden></p>
 <div id="productionRow">
