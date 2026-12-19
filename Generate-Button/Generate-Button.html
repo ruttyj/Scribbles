@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generate Button</title>
+<style>
+    body {
+        margin: 0;
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: white;
+    }
+
+    button {
+        position: relative;
+        isolation: isolate;
+        display: grid;
+        place-items: center;
+        width: min(12em, 92vw);
+        height: 3.65em;
+        padding: 5px;
+        border: none;
+        border-radius: 1.3em;
+        background: linear-gradient(#56585e, #15161a 45%, #08090c);
+        box-shadow: inset 0 1px 1px #ffffff70, 0 2px 2px #0004,
+                    0 6px 10px -4px #0005, 0 14px 26px -10px #10152655;
+        font: 600 clamp(16px, 6vw, 20px)/1.3 "Segoe UI", system-ui, sans-serif;
+        letter-spacing: -.035em;
+        color: white;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+        transition: transform 120ms;
+    }
+
+    button:focus-visible {
+        outline: 3px solid #007bc4;
+        outline-offset: 5px;
+    }
+
+    button:active {
+        transform: translateY(2px) scale(.98);
+    }
+
+    .face {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        width: 100%;
+        height: 100%;
+        border-radius: calc(1.3em - 5px);
+        background: linear-gradient(#393b41, #202126 48%, #16171b 78%, #24252a);
+        box-shadow: 0 0 0 1px #090a0d, inset 0 2px 2px #ffffff42,
+                    inset 0 -1px 1px #ffffff25, inset 0 -4px 7px #0005;
+    }
+
+    .face::before {
+        content: "";
+        position: absolute;
+        inset: 1px;
+        border-radius: inherit;
+        background: radial-gradient(ellipse 74% 78% at 50% 112%,
+            #edffff 4%, #48eaff 17%, #009eff 33%, #0062ef99 56%, transparent 96%);
+        box-shadow: inset 0 -2px 3px #88faff, inset 0 -6px 14px #008cff;
+        opacity: 0;
+        transform: translateY(30%);
+        transition: opacity .35s, transform .5s;
+    }
+
+    @media (hover: hover) {
+        button:hover .face::before {
+            opacity: .45;
+            transform: translateY(0);
+        }
+    }
+
+    [aria-pressed="true"] .face::before {
+        opacity: 1;
+        transform: translateY(0);
+        animation: bloom 2s ease-in-out infinite alternate;
+    }
+
+    .content {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: .48em;
+    }
+
+    svg {
+        overflow: visible;
+        width: 1.4em;
+        height: 1.4em;
+        fill: currentColor;
+        filter: drop-shadow(0 0 4px #d8faff66);
+    }
+
+    svg use {
+        transform-box: fill-box;
+        transform-origin: center;
+    }
+
+    .word {
+        white-space: nowrap;
+    }
+
+    @media (max-width: 140px) {
+        .content {
+            font-size: min(15px, 12vw);
+            gap: .3em;
+        }
+
+        svg {
+            width: 1.1em;
+            height: 1.1em;
+        }
+    }
+
+    .word span {
+        display: inline-block;
+    }
+
+    .content .word span {
+        animation: reveal .32s ease-out calc(var(--i) * 23ms) backwards,
+                   shimmer var(--period, 3s) ease-in-out calc(var(--i) * 85ms) infinite;
+    }
+
+    [aria-pressed="true"] {
+        --period: 1.55s;
+        --dim: .78;
+    }
+
+    .content use {
+        animation: sparkle var(--period, 3s) ease-in-out infinite;
+    }
+
+    .content g:first-of-type use {
+        animation-delay: -.45s;
+    }
+
+    .content g:last-of-type use {
+        animation-delay: -.9s;
+    }
+
+    @keyframes reveal {
+        from { filter: blur(5px); transform: translateY(.45em) scale(.75); }
+    }
+
+    @keyframes shimmer {
+        0%, 55%, 100% { opacity: var(--dim, .82); }
+        26% { opacity: 1; text-shadow: 0 0 9px #c3f8ffcc; }
+    }
+
+    @keyframes sparkle {
+        0%, 55%, 100% { opacity: .8; scale: .88; }
+        25% { opacity: 1; scale: 1.13; rotate: 12deg; }
+    }
+
+    @keyframes bloom {
+        to { filter: brightness(1.35); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        button, button *, .face::before {
+            animation: none !important;
+            transition: none !important;
+        }
+    }
+</style>
+</head>
+<body>
+<button type="button" aria-pressed="false">
+    <span class="face">
+        <span class="content" aria-hidden="true">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+                <defs>
+                    <path id="spark" d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z"/>
+                </defs>
+                <use href="#spark" x="12" y="18"/>
+                <g transform="translate(24 7) scale(.55)"><use href="#spark"/></g>
+                <g transform="translate(26 23) scale(.38)"><use href="#spark"/></g>
+            </svg>
+            <span class="word">Generate</span>
+        </span>
+    </span>
+</button>
+<script>
+    const button = document.querySelector('button');
+    const word = button.querySelector('.word');
+
+    function renderLabel(label) {
+        button.setAttribute('aria-label', label);
+        const letters = Array.from(label);
+        word.replaceChildren();
+
+        for (const [index, letter] of letters.entries()) {
+            const span = document.createElement('span');
+            span.style.setProperty('--i', index);
+            span.textContent = letter;
+            word.append(span);
+        }
+    }
+
+    renderLabel(word.textContent);
+    button.addEventListener('click', () => {
+        const generating = button.ariaPressed !== 'true';
+        button.ariaPressed = String(generating);
+        renderLabel(generating ? 'Generating' : 'Generate');
+    });
+</script>
+</body>
+</html>
