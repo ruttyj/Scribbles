@@ -67,7 +67,7 @@ output span { color: #eee; font-size: 38px; letter-spacing: -2px; margin-right: 
 .tile {
     position: absolute; width: 21.5%; aspect-ratio: 1; top: 50%; left: 50%; padding: 0;
     background: linear-gradient(144deg,#dfe5ff38,#52576952 54%,#171b2a99);
-    border: 0; cursor: inherit; clip-path: url(#folder-shape);
+    border: 0; cursor: inherit; clip-path: url(#tile-shape);
 }
 .tile::before, .tile::after, .tile svg {
     position: absolute; inset: 0; pointer-events: none;
@@ -82,6 +82,7 @@ output span { color: #eee; font-size: 38px; letter-spacing: -2px; margin-right: 
     box-shadow: 0 2px 5px #05051088, 0 -1px 1px #ffffff60;
     opacity: calc(1 - .75 * var(--shade));
 }
+.ring.file .tile::after { inset: 5% }
 .tile svg {
     width: 100%; height: 100%; z-index: 1;
     background: radial-gradient(ellipse 23% 12% at 47% 12%,#ffffff26,transparent),
@@ -100,11 +101,20 @@ img.outgoing { opacity: 0; transform: scale(1.04) }
 figcaption { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 6px; color: #bbb }
 h2 { margin: 0; font: 500 19px Arial; letter-spacing: -.5px }
 h2::after { display: block; content: "PHOTO"; margin-top: 6px; font: 10px monospace; letter-spacing: 2px; color: #929292 }
-nav { display: flex; gap: 10px; align-items: center; margin-top: 18px }
+nav { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px }
 nav button { height: 48px; min-width: 48px; background: #ffffff0d; border: 1px solid #ffffff26; border-radius: 25px; color: #eee; font: 22px Arial }
 nav button:hover { background: #ffffff25 }
 .play { padding: 0 19px; font: bold 11px monospace; letter-spacing: 1px }
-.ticks { display: flex; align-items: end; flex: 1; height: 22px; gap: 3px; margin-left: 8px }
+.shape { display: flex; margin-left: auto; padding: 3px; border: 1px solid #ffffff26; border-radius: 24px; background: #ffffff08 }
+.shape button { height: 40px; border: 0; padding: 0 11px; font: bold 11px monospace; letter-spacing: 1px; color: #aaa9a5; background: transparent }
+.shape button:hover { color: white }
+.shape button[aria-pressed="true"] { color: #fff; background: #ffffff20; box-shadow: inset 0 1px 1px #ffffff38 }
+.ticks { display: flex; align-items: end; flex: 1 0 100%; height: 22px; gap: 3px }
+@media(max-width: 400px) {
+    nav { gap: 6px }
+    .play { padding: 0 10px }
+    .shape button { padding: 0 7px }
+}
 i { flex: 1; background: #ffffff25; height: 8px; border-radius: 1px; transition: height .25s }
 i.current { height: 22px; background: white }
 i:has(+ .current), .current + i { height: 13px; background: #666 }
@@ -126,9 +136,9 @@ i:has(+ .current), .current + i { height: 13px; background: #666 }
 <main id="orbit-archive">
     <svg width="0" height="0" style="position:absolute" aria-hidden="true">
         <defs>
-            <path id="folder" d="M0 16Q0 0 16 0H34C43 0 41 10 50 10H84Q100 10 100 26V84Q100 100 84 100H16Q0 100 0 84Z"/>
-            <clipPath id="folder-shape" clipPathUnits="objectBoundingBox">
-                <use href="#folder" transform="scale(.01)"/>
+            <path id="outline" d="M0 16Q0 0 16 0H34C43 0 41 10 50 10H84Q100 10 100 26V84Q100 100 84 100H16Q0 100 0 84Z"/>
+            <clipPath id="tile-shape" clipPathUnits="objectBoundingBox">
+                <use href="#outline" transform="scale(.01)"/>
             </clipPath>
             <linearGradient id="glint">
                 <stop stop-color="#fff"/>
@@ -149,9 +159,9 @@ i:has(+ .current), .current + i { height: 13px; background: #666 }
     </svg>
     <template id="glass">
         <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-            <use href="#folder" x="-1" y="1.5" stroke="url(#edge)" stroke-width="3"/>
-            <use href="#folder" x="-1" y="1.5" stroke="url(#glint)" stroke-width=".45" opacity=".55"/>
-            <use href="#folder" stroke="url(#glint)" stroke-width="1.6" style="opacity:calc(.35 + var(--rim))"/>
+            <use href="#outline" x="-1" y="1.5" stroke="url(#edge)" stroke-width="3"/>
+            <use href="#outline" x="-1" y="1.5" stroke="url(#glint)" stroke-width=".45" opacity=".55"/>
+            <use href="#outline" stroke="url(#glint)" stroke-width="1.6" style="opacity:calc(.35 + var(--rim))"/>
         </svg>
     </template>
 <header>
@@ -171,6 +181,10 @@ i:has(+ .current), .current + i { height: 13px; background: #666 }
                 <button aria-label="Previous photo">‹</button>
                 <button aria-label="Next photo">›</button>
                 <button class="play"></button>
+                <div class="shape" role="group" aria-label="Tile shape">
+                    <button value="folder" aria-pressed="false">FOLDER</button>
+                    <button value="file" aria-pressed="true">FILE</button>
+                </div>
                 <div class="ticks" aria-hidden="true"></div>
             </nav>
         </figure>
@@ -184,6 +198,22 @@ const ring = stage.querySelector('.ring');
 let [picture, outgoing] = stage.querySelectorAll('.photo img');
 const ticks = stage.querySelector('.ticks');
 const [previous, next, play] = stage.querySelectorAll('nav button');
+const outline = stage.querySelector('#outline');
+const shapes = {
+    folder: outline.getAttribute('d'),
+    file: 'M0 16Q0 0 16 0H84Q100 0 100 16V84Q100 100 84 100H16Q0 100 0 84Z'
+};
+const shapeButtons = stage.querySelectorAll('.shape button');
+for (const button of shapeButtons) {
+    button.onclick = () => {
+        outline.setAttribute('d', shapes[button.value]);
+        ring.classList.toggle('file', button.value === 'file');
+        for (const option of shapeButtons) {
+            option.setAttribute('aria-pressed', String(option === button));
+        }
+    };
+}
+stage.querySelector('.shape [aria-pressed="true"]').click();
 const count = settings.photos.length;
 const tiles = [];
 let position = settings.initial - 1;
@@ -333,13 +363,13 @@ ring.onpointermove = event => {
         }
         return;
     }
-    const distance = drag.x - event.clientX + event.clientY - drag.y;
+    const distance = event.clientX - drag.x + drag.y - event.clientY;
     if (Math.abs(distance) > 4 || drag.moved) {
         drag.moved = true;
-        target = drag.start + distance / (ring.clientWidth * .095);
-        if (!moving) {
-            animate();
-        }
+        // Track the pointer directly, then spring to the nearest tile on release.
+        position = target = drag.start + distance / (ring.clientWidth * .095);
+        velocity = 0;
+        draw();
     }
 };
 ring.onpointerup = ring.onpointercancel = () => {
