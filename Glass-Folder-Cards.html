@@ -34,22 +34,24 @@ main {
 }
 .open .folder { transform: translateY(34px) rotateX(5deg) rotateY(-14deg) rotateZ(4deg) }
 .panel {
-    position: absolute; top: 172px; left: 70px; width: 660px; height: 405px;
+    position: absolute; bottom: 123px; left: 70px; width: 660px; height: 405px;
     clip-path: url(#shape); background: linear-gradient(144deg,#dfe5ff38,#52576952 54%,#171b2a99);
-    transform: translate3d(46px,-54px,-92px); border: 0; padding: 0;
+    transform: rotateX(11deg) scaleY(1.13);
+    /* Both faces pivot along the same bottom fold. */
+    transform-origin: center bottom; transition: transform .7s;
+    border: 0; padding: 0;
 }
-.open .panel:first-child { transform: translate3d(28px,-93px,-92px) scaleY(1.32) }
-.panel:first-child { transition: transform .7s }
+.open .panel:first-child { transform: rotateX(16deg) scaleY(1.13) }
 .panel svg { width: 100%; height: 100%; position: absolute; inset: 0 }
 .front {
-    transform: translate3d(0,36px,91px) rotateX(-5deg);
+    transform: rotateX(-21deg); clip-path: none; overflow: hidden; border-radius: 51px; height: 362px;
     background: radial-gradient(ellipse 23% 12% at 47% 17%,#ffffff26,transparent),
         radial-gradient(ellipse at 13% 1%,#ffffff30,transparent 52%),
         linear-gradient(165deg,#e9ecff28,#65677429 46%,#1c1d26b8 96%);
     backdrop-filter: blur(var(--frost)) saturate(112%) brightness(.98);
-    transition: transform .7s;
 }
-.open .front { transform: translateZ(135px) rotateX(-14deg) }
+.front svg { height: 405px; top: -43px }
+.open .front { transform: rotateX(-48deg) }
 .front:focus-visible { filter: brightness(1.4) }
 .stack { position: absolute; inset: 0; transform-style: preserve-3d; pointer-events: none; transform: translateY(28px) }
 article, .player {
@@ -61,11 +63,11 @@ article, .player {
     transition: transform .85s cubic-bezier(.22,.9,.24,1.12);
 }
 article:first-child { transform: translateX(-58px) rotate(-4deg) }
-article:nth-child(2) { transform: translateZ(10px); background: linear-gradient(#371916,#0b0b14) }
-article:last-child { transform: translateX(58px) translateZ(20px) rotate(4deg) }
+article:nth-child(2) { background: linear-gradient(#371916,#0b0b14) }
+article:last-child { transform: translateX(58px) rotate(4deg) }
 .open article:first-child { transform: translate(-203px,-237px) rotate(-15deg) }
-.open article:nth-child(2) { transform: translateY(-290px) translateZ(10px) rotate(-1deg); transition-delay: .06s }
-.open article:last-child { transform: translate(202px,-240px) translateZ(20px) rotate(10deg); transition-delay: .11s }
+.open article:nth-child(2) { transform: translateY(-290px) rotate(-1deg); transition-delay: .06s }
+.open article:last-child { transform: translate(202px,-240px) rotate(10deg); transition-delay: .11s }
 .art {
     background: radial-gradient(circle at 70% 73%,#ffcba0,transparent 37%),radial-gradient(circle at 20% 26%,#495fff,transparent 46%),linear-gradient(135deg,#001567,#8c37dd,#fc6b48);
     height: 195px; border-radius: 13px; padding: 14px;
@@ -80,7 +82,7 @@ article small { font-size: 10px; background: #ffffff24; padding: 5px 9px; border
 article strong { display: block; font-size: 34px; margin: 10px 0 }
 article svg { margin-top: 15px; width: 100% }
 .player {
-    transform: translate3d(0,22px,54px); left: 225px; width: 350px; height: 172px; padding: 20px;
+    transform: translateY(22px) rotateX(-15deg); transform-origin: center 355px; left: 225px; width: 350px; height: 172px; padding: 20px;
     background: radial-gradient(circle at 85% 24%,#c48ef4,transparent 62%),linear-gradient(140deg,#4457c2,#673fd7);
     box-shadow: inset 1px 2px 4px #ffffff90, 4px 8px 8px #100735aa, 0 0 28px rgb(112 93 255 / var(--glow)); font-size: 14px;
 }
@@ -106,6 +108,7 @@ article svg { margin-top: 15px; width: 100% }
         <svg width="0" height="0" aria-hidden="true">
             <defs>
                 <path id="outline" d="M0 49A49 49 0 0 1 49 0H228C284 0 260 43 311 43H609A51 51 0 0 1 660 94V354A51 51 0 0 1 609 405H51A51 51 0 0 1 0 354Z"/>
+                <path id="frontOutline" d="M0 94A51 51 0 0 1 51 43H609A51 51 0 0 1 660 94V354A51 51 0 0 1 609 405H51A51 51 0 0 1 0 354Z"/>
                 <clipPath id="shape"><use href="#outline"/></clipPath>
                 <linearGradient id="edge" x2=".45" y2="1">
                     <stop stop-color="#fff" stop-opacity=".65"/>
@@ -151,6 +154,18 @@ article svg { margin-top: 15px; width: 100% }
                         <use href="#outline" transform="translate(-1 2)" stroke="url(#edge)" stroke-width="1.2"/>
                     </g>
                 </g>
+                <g id="frontBevel" fill="none">
+                    <!-- Offset contours expose the polished side and top of the glass. -->
+                    <use href="#frontOutline" transform="translate(-7 8)" stroke="url(#lip)" stroke-width="15"/>
+                    <use href="#frontOutline" stroke="#88899b" stroke-width="14" opacity=".1"/>
+                    <g mask="url(#reflection)">
+                        <use href="#frontOutline" transform="translate(-4 5)" stroke="url(#edge)" stroke-width="9" opacity=".42"/>
+                        <use href="#frontOutline" stroke="#090b18" stroke-width="10" opacity=".4"/>
+                        <use href="#frontOutline" transform="translate(-5 6)" stroke="url(#glint)" stroke-width="1.4" opacity=".48"/>
+                        <use href="#frontOutline" stroke="url(#glint)" stroke-width="3"/>
+                        <use href="#frontOutline" transform="translate(-1 2)" stroke="url(#edge)" stroke-width="1.2"/>
+                    </g>
+                </g>
             </defs>
         </svg>
         <div class="folder">
@@ -169,7 +184,7 @@ article svg { margin-top: 15px; width: 100% }
             </div>
             <div class="player"><div></div><b>Slow Motion</b><hr>◀　　 ◉　　 ▶</div>
             <button class="panel front" aria-label="Toggle folder" aria-expanded="false">
-                <svg aria-hidden="true"><use href="#bevel"/></svg>
+                <svg aria-hidden="true"><use href="#frontBevel"/></svg>
             </button>
         </div>
         <svg class="cursor" viewBox="0 0 165 165" aria-hidden="true">
