@@ -20,7 +20,7 @@ button { cursor: pointer; color: inherit; font: inherit }
 button:focus-visible { outline: 2px solid #8feaff; outline-offset: 4px }
 main {
     height: 100svh; position: relative; overflow: hidden; display: grid; place-items: center;
-    background: radial-gradient(ellipse 59% 65% at 50% 35%,#5e5f68,#22222a 64%,#101015);
+    background: radial-gradient(ellipse 74% 78% at 46% 34%,#686971,#303038 58%,#111117);
 }
 .pause {
     position: absolute; top: 26px; right: 4vw; font-size: 14px; font-weight: bold; z-index: 5;
@@ -35,14 +35,18 @@ main {
 .open .folder { transform: translateY(34px) rotateX(5deg) rotateY(-14deg) rotateZ(4deg) }
 .panel {
     position: absolute; top: 172px; left: 70px; width: 660px; height: 405px;
-    clip-path: url(#shape); background: linear-gradient(134deg,#60616a,#494b56 60%,#171924);
-    transform: translate3d(0,-72px,-92px); border: 0; padding: 0;
+    clip-path: url(#shape); background: linear-gradient(144deg,#dfe5ff38,#52576952 54%,#171b2a99);
+    transform: translate3d(46px,-54px,-92px); border: 0; padding: 0;
 }
+.open .panel:first-child { transform: translate3d(28px,-93px,-92px) scaleY(1.32) }
+.panel:first-child { transition: transform .7s }
 .panel svg { width: 100%; height: 100%; position: absolute; inset: 0 }
 .front {
     transform: translate3d(0,36px,91px) rotateX(-5deg);
-    background: linear-gradient(128deg,#ffffff48, #c6c9df15 54%,#1c1d27a6);
-    backdrop-filter: blur(var(--frost)) saturate(120%);
+    background: radial-gradient(ellipse 23% 12% at 47% 17%,#ffffff26,transparent),
+        radial-gradient(ellipse at 13% 1%,#ffffff30,transparent 52%),
+        linear-gradient(165deg,#e9ecff28,#65677429 46%,#1c1d26b8 96%);
+    backdrop-filter: blur(var(--frost)) saturate(112%) brightness(.98);
     transition: transform .7s;
 }
 .open .front { transform: translateZ(135px) rotateX(-14deg) }
@@ -51,7 +55,8 @@ main {
 article, .player {
     position: absolute; left: 284px; top: 240px; width: 232px; height: 306px;
     padding: 18px; border-radius: 24px; border: 1px solid #ffffff40;
-    box-shadow: inset 0 0 0 9px #000b, 0 12px 24px #0006;
+    box-shadow: inset 0 1px 1px #ffffff73, inset 1px 0 2px #ffffff29,
+        inset 0 0 0 12px #030307d9, 2px -2px 0 #090910, 3px -3px 1px #ffffff38, 0 12px 22px #0005;
     background: linear-gradient(130deg,#182646,#07080c);
     transition: transform .85s cubic-bezier(.22,.9,.24,1.12);
 }
@@ -59,7 +64,7 @@ article:first-child { transform: translateX(-58px) rotate(-4deg) }
 article:nth-child(2) { transform: translateZ(10px); background: linear-gradient(#371916,#0b0b14) }
 article:last-child { transform: translateX(58px) translateZ(20px) rotate(4deg) }
 .open article:first-child { transform: translate(-203px,-237px) rotate(-15deg) }
-.open article:nth-child(2) { transform: translateY(-280px) translateZ(10px) rotate(-4deg); transition-delay: .06s }
+.open article:nth-child(2) { transform: translateY(-290px) translateZ(10px) rotate(-1deg); transition-delay: .06s }
 .open article:last-child { transform: translate(202px,-240px) translateZ(20px) rotate(10deg); transition-delay: .11s }
 .art {
     background: radial-gradient(circle at 70% 73%,#ffcba0,transparent 37%),radial-gradient(circle at 20% 26%,#495fff,transparent 46%),linear-gradient(135deg,#001567,#8c37dd,#fc6b48);
@@ -75,9 +80,9 @@ article small { font-size: 10px; background: #ffffff24; padding: 5px 9px; border
 article strong { display: block; font-size: 34px; margin: 10px 0 }
 article svg { margin-top: 15px; width: 100% }
 .player {
-    transform: translate3d(0,40px,54px); left: 225px; width: 350px; height: 172px; padding: 20px;
+    transform: translate3d(0,22px,54px); left: 225px; width: 350px; height: 172px; padding: 20px;
     background: radial-gradient(circle at 85% 24%,#c48ef4,transparent 62%),linear-gradient(140deg,#4457c2,#673fd7);
-    box-shadow: 0 0 38px rgb(112 93 255 / var(--glow)); font-size: 14px;
+    box-shadow: inset 1px 2px 4px #ffffff90, 4px 8px 8px #100735aa, 0 0 28px rgb(112 93 255 / var(--glow)); font-size: 14px;
 }
 .player div { float: left; margin-right: 20px; border-radius: 12px; height: 130px; width: 128px; background: linear-gradient(130deg,#ffd29e,#e74663) }
 .player b { display: block; margin-top: 28px; font-size: 19px }
@@ -88,7 +93,7 @@ article svg { margin-top: 15px; width: 100% }
 }
 .open .cursor { transform: translate(-207px,-284px) scale(.92) }
 .manual .cursor, .scene:hover .cursor { display: none }
-.scene:hover .front { filter: brightness(1.13) }
+.scene:hover .front { filter: brightness(1.04) }
 @media(prefers-reduced-motion:reduce) {
     .scene * { transition: none }
 }
@@ -100,17 +105,51 @@ article svg { margin-top: 15px; width: 100% }
     <div class="scene">
         <svg width="0" height="0" aria-hidden="true">
             <defs>
-                <path id="outline" d="M0 49Q0 0 49 0H228C284 0 260 43 311 43H609Q660 43 660 94V354Q660 405 609 405H51Q0 405 0 354Z"/>
+                <path id="outline" d="M0 49A49 49 0 0 1 49 0H228C284 0 260 43 311 43H609A51 51 0 0 1 660 94V354A51 51 0 0 1 609 405H51A51 51 0 0 1 0 354Z"/>
                 <clipPath id="shape"><use href="#outline"/></clipPath>
                 <linearGradient id="edge" x2=".45" y2="1">
                     <stop stop-color="#fff" stop-opacity=".65"/>
                     <stop offset=".4" stop-color="#bfc6df" stop-opacity=".15"/>
                     <stop offset="1" stop-color="#151621" stop-opacity=".8"/>
                 </linearGradient>
+                <linearGradient id="lip" x2="0" y2="1">
+                    <stop stop-color="#373747" stop-opacity=".58"/>
+                    <stop offset=".115" stop-color="#161727" stop-opacity=".68"/>
+                    <stop offset=".24" stop-color="#0f111b" stop-opacity=".28"/>
+                    <stop offset=".85" stop-color="#20202b" stop-opacity=".22"/>
+                    <stop offset="1" stop-color="#b4b4cf" stop-opacity=".09"/>
+                </linearGradient>
+                <linearGradient id="glint">
+                    <stop stop-color="#ffffff" stop-opacity=".5"/>
+                    <stop offset=".13" stop-color="#899dff" stop-opacity=".25"/>
+                    <stop offset=".3" stop-color="#ffc9eb" stop-opacity=".66"/>
+                    <stop offset=".41" stop-color="#ffffff" stop-opacity=".12"/>
+                    <stop offset=".48" stop-color="#ffffff" stop-opacity=".84"/>
+                    <stop offset=".62" stop-color="#9686ff"/>
+                    <stop offset=".79" stop-color="#efbaff" stop-opacity=".66"/>
+                    <stop offset=".92" stop-color="#a9baff" stop-opacity=".25"/>
+                    <stop offset="1" stop-color="#ffffff" stop-opacity=".6"/>
+                </linearGradient>
+                <linearGradient id="falloff" x2="0" y2="1">
+                    <stop stop-color="white"/>
+                    <stop offset=".15" stop-color="white" stop-opacity=".94"/>
+                    <stop offset=".48" stop-color="white" stop-opacity=".32"/>
+                    <stop offset="1" stop-color="white" stop-opacity=".05"/>
+                </linearGradient>
+                <mask id="reflection">
+                    <rect width="660" height="405" fill="url(#falloff)"/>
+                </mask>
                 <g id="bevel" fill="none">
-                    <use href="#outline" stroke="#191922" stroke-opacity=".5" stroke-width="22"/>
-                    <use href="#outline" stroke="url(#edge)" stroke-width="15"/>
-                    <use href="#outline" stroke="#101018" stroke-width="5"/>
+                    <!-- Offset contours expose the polished side and top of the glass. -->
+                    <use href="#outline" transform="translate(-7 8)" stroke="url(#lip)" stroke-width="15"/>
+                    <use href="#outline" stroke="#88899b" stroke-width="14" opacity=".1"/>
+                    <g mask="url(#reflection)">
+                        <use href="#outline" transform="translate(-4 5)" stroke="url(#edge)" stroke-width="9" opacity=".42"/>
+                        <use href="#outline" stroke="#090b18" stroke-width="10" opacity=".4"/>
+                        <use href="#outline" transform="translate(-5 6)" stroke="url(#glint)" stroke-width="1.4" opacity=".48"/>
+                        <use href="#outline" stroke="url(#glint)" stroke-width="3"/>
+                        <use href="#outline" transform="translate(-1 2)" stroke="url(#edge)" stroke-width="1.2"/>
+                    </g>
                 </g>
             </defs>
         </svg>

@@ -60,23 +60,29 @@ output span { color: #eee; font-size: 38px; letter-spacing: -2px; margin-right: 
 .gallery { display: grid; align-items: center; grid-template-columns: 56% 38%; justify-content: space-between; margin-top: 4vh }
 .ring {
     position: relative; width: 100%; aspect-ratio: 1.25; cursor: grab; touch-action: pan-y;
-    user-select: none; transform: rotate(var(--turn)); container-type: inline-size;
+    user-select: none; transform: rotateZ(var(--turn)) rotateX(var(--tilt));
+    transform-style: preserve-3d;
 }
 .ring:active { cursor: grabbing }
 .tile {
-    position: absolute; width: 23%; aspect-ratio: 1; top: 50%; left: 50%; padding: 0;
+    position: absolute; width: 21.5%; aspect-ratio: 1; top: 50%; left: 50%; padding: 0;
     background-color: #141519; background-size: cover; background-position: center;
     border-radius: 19%; border: 1px solid #ffffff50; box-shadow: -2px 2px 0 #393a43;
-    cursor: inherit; backface-visibility: hidden;
+    cursor: inherit; outline: 2px solid rgb(138 227 209 / var(--rim));
 }
 .tile::before {
     content: ""; position: absolute; inset: 0; background: linear-gradient(140deg,#10101385,#09090d);
     border-radius: inherit; opacity: var(--shade);
 }
-.tile.selected { outline: 2px solid #8ae3d1 }
+.tile:focus-visible { outline-color: #8feaff }
 figure { margin: 0; width: min(100%, 57vh); justify-self: center }
 .photo { width: 100%; aspect-ratio: 1; border-radius: 6%; overflow: hidden; box-shadow: 0 28px 90px #899eb419; border: 1px solid #ffffff16 }
-img { display: block; width: 100%; height: 100%; object-fit: cover }
+.photo { position: relative }
+img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+img.outgoing { opacity: 0; transform: scale(1.04) }
+@media (prefers-reduced-motion: no-preference) {
+    img { transition: opacity .55s ease, transform .9s cubic-bezier(.2,.8,.2,1) }
+}
 figcaption { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 6px; color: #bbb }
 h2 { margin: 0; font: 500 19px Arial; letter-spacing: -.5px }
 h2::after { display: block; content: "PHOTO"; margin-top: 6px; font: 10px monospace; letter-spacing: 2px; color: #929292 }
@@ -115,7 +121,7 @@ i:has(+ .current), .current + i { height: 13px; background: #666 }
     <div class="gallery">
         <div class="ring" aria-label="Photo carousel"></div>
         <figure>
-            <div class="photo"><img alt=""></div>
+            <div class="photo"><img alt=""><img class="outgoing" alt=""></div>
             <figcaption><aside></aside><h2></h2></figcaption>
             <nav aria-label="Gallery controls">
                 <button aria-label="Previous photo">‹</button>
@@ -131,7 +137,7 @@ const settings = JSON.parse(document.getElementById('settings').textContent);
 const stage = document.querySelector('main');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ring = stage.querySelector('.ring');
-const picture = stage.querySelector('img');
+let [picture, outgoing] = stage.querySelectorAll('.photo img');
 const ticks = stage.querySelector('.ticks');
 const [previous, next, play] = stage.querySelectorAll('nav button');
 const count = settings.photos.length;
@@ -142,10 +148,12 @@ let current = -1;
 let playing = !reducedMotion;
 let timer;
 let drag;
-let lean = 0;
 let moving = false;
+let velocity = 0;
+let lastFrame;
 
 ring.style.setProperty('--turn', settings.turn + 'deg');
+ring.style.setProperty('--tilt', settings.tilt + 'deg');
 stage.querySelector('small span').textContent = count;
 stage.querySelector('output em').textContent = count;
 function wrap(value) {
@@ -170,6 +178,12 @@ for (const [index, name] of settings.photos.entries()) {
 }
 
 function show(index) {
+    if (current !== -1) {
+        [picture, outgoing] = [outgoing, picture];
+        outgoing.alt = '';
+        outgoing.classList.add('outgoing');
+        picture.classList.remove('outgoing');
+    }
     current = index;
     const number = String(index + 1).padStart(2, '0');
     const {title, url} = tiles[index];
@@ -178,9 +192,6 @@ function show(index) {
     stage.querySelector('h2').textContent = title;
     picture.src = url;
     picture.alt = title;
-    if (!reducedMotion) {
-        picture.animate([{opacity: .25, transform: 'scale(1.09)'}, {opacity: 1, transform: 'scale(1)'}], 420);
-    }
     for (const [i, tick] of Array.from(ticks.children).entries()) {
         tick.classList.toggle('current', i === index);
     }
@@ -191,34 +202,37 @@ function draw() {
     if (index !== current) {
         show(index);
     }
-    const tilt = settings.tilt + lean;
-    const compression = Math.cos(tilt * Math.PI / 180);
     for (const [i, {tile}] of tiles.entries()) {
-        const base = (i - position) * 2 * Math.PI / count;
-        const angle = base + .16 * Math.tanh(7 * Math.sin(base)) * Math.max(0, Math.cos(base));
-        const facing = Math.cos(angle);
-        const lift = Math.pow(Math.max(0, facing), 32);
-        const radius = 32 + 6 * lift;
-        const x = radius * facing;
-        const y = radius * Math.sin(angle) * compression;
-        const flip = facing < 0 ? 180 : 0;
-        tile.style.transform = `translate(-50%, -50%) translate(${x}cqw, ${y}cqw)
-            rotateX(${tilt}deg) rotateZ(${angle}rad) rotateX(-90deg) rotateY(${flip}deg) scale(${1 + lift * .22})`;
-        // Keep the featured photo above both neighbours throughout the handoff.
-        const depth = Math.round(1000 * (1 + Math.sin(angle)));
-        tile.style.zIndex = i === index ? 2001 : depth;
-        tile.style.setProperty('--shade', facing < 0 ? .94 : .25 * (1 - facing));
-        tile.classList.toggle('selected', i === index);
+        // Open a gap around the featured tile while keeping the opposite seam closed.
+        const offset = wrap(i - position + count / 2) - count / 2;
+        const angle = offset * (360 - 48) / count + 24 * Math.tanh(.8 * offset);
+        const facing = Math.cos(angle * Math.PI / 180);
+        const lift = Math.exp(-1.6 * offset * offset);
+        const radius = 150 + 38 * lift;
+        tile.style.transform = `translate(-50%, -50%) rotateZ(${angle}deg)
+            translateX(${radius}%) rotateX(-90deg) scale(${1 + .32 * lift})`;
+        tile.style.setProperty('--rim', .65 * lift);
+        tile.style.setProperty('--shade', facing < 0 ? .9 : .7 * (1 - facing));
+        tile.setAttribute('aria-current', String(i === index));
     }
 }
 
-function animate() {
-    position += (target - position) * .14;
-    moving = !reducedMotion && Math.abs(target - position) > .002;
+function animate(now = performance.now()) {
+    // Integrate the spring in small steps so its bounce is consistent across refresh rates.
+    let elapsed = moving ? Math.min((now - lastFrame) / 1000, .064) : 0;
+    lastFrame = now;
+    while (elapsed > 0) {
+        const dt = Math.min(elapsed, 1 / 240);
+        velocity += (340 * (target - position) - 20 * velocity) * dt;
+        position += velocity * dt;
+        elapsed -= dt;
+    }
+    moving = !reducedMotion && (Math.abs(target - position) > .0005 || Math.abs(velocity) > .01);
     if (moving) {
         requestAnimationFrame(animate);
     } else {
         position = target;
+        velocity = 0;
     }
     draw();
 }
@@ -269,8 +283,8 @@ ring.onpointerdown = event => {
 ring.onpointermove = event => {
     if (!drag) {
         if (!reducedMotion && !moving) {
-            lean = 5 * (event.clientY / innerHeight - .5);
-            draw();
+            const lean = 5 * (event.clientY / innerHeight - .5);
+            requestAnimationFrame(() => ring.style.setProperty('--tilt', settings.tilt + lean + 'deg'));
         }
         return;
     }
