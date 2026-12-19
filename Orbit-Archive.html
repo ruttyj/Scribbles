@@ -66,15 +66,29 @@ output span { color: #eee; font-size: 38px; letter-spacing: -2px; margin-right: 
 .ring:active { cursor: grabbing }
 .tile {
     position: absolute; width: 21.5%; aspect-ratio: 1; top: 50%; left: 50%; padding: 0;
-    background-color: #141519; background-size: cover; background-position: center;
-    border-radius: 19%; border: 1px solid #ffffff50; box-shadow: -2px 2px 0 #393a43;
-    cursor: inherit; outline: 2px solid rgb(138 227 209 / var(--rim));
+    background: linear-gradient(144deg,#dfe5ff38,#52576952 54%,#171b2a99);
+    border: 0; cursor: inherit; clip-path: url(#folder-shape);
+}
+.tile::before, .tile::after, .tile svg {
+    position: absolute; inset: 0; pointer-events: none;
 }
 .tile::before {
-    content: ""; position: absolute; inset: 0; background: linear-gradient(140deg,#10101385,#09090d);
-    border-radius: inherit; opacity: var(--shade);
+    content: ""; background: var(--photo) center / cover;
+    filter: blur(5px) saturate(120%); opacity: calc(.58 - .35 * var(--shade));
 }
-.tile:focus-visible { outline-color: #8feaff }
+.tile::after {
+    content: ""; inset: 14% 5% 5%; border-radius: 13%;
+    background: var(--photo) center / cover;
+    box-shadow: 0 2px 5px #05051088, 0 -1px 1px #ffffff60;
+    opacity: calc(1 - .75 * var(--shade));
+}
+.tile svg {
+    width: 100%; height: 100%; z-index: 1;
+    background: radial-gradient(ellipse 23% 12% at 47% 12%,#ffffff26,transparent),
+        radial-gradient(ellipse at 13% 1%,#ffffff30,transparent 52%),
+        linear-gradient(165deg,#e9ecff28,#65677414 46%,#1c1d2655 96%);
+}
+.tile:focus-visible svg { filter: brightness(1.6) }
 figure { margin: 0; width: min(100%, 57vh); justify-self: center }
 .photo { width: 100%; aspect-ratio: 1; border-radius: 6%; overflow: hidden; box-shadow: 0 28px 90px #899eb419; border: 1px solid #ffffff16 }
 .photo { position: relative }
@@ -110,6 +124,36 @@ i:has(+ .current), .current + i { height: 13px; background: #666 }
 </head>
 <body>
 <main id="orbit-archive">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+        <defs>
+            <path id="folder" d="M0 16Q0 0 16 0H34C43 0 41 10 50 10H84Q100 10 100 26V84Q100 100 84 100H16Q0 100 0 84Z"/>
+            <clipPath id="folder-shape" clipPathUnits="objectBoundingBox">
+                <use href="#folder" transform="scale(.01)"/>
+            </clipPath>
+            <linearGradient id="glint">
+                <stop stop-color="#fff"/>
+                <stop offset=".13" stop-color="#899dff"/>
+                <stop offset=".3" stop-color="#ffc9eb"/>
+                <stop offset=".41" stop-color="#ffffff55"/>
+                <stop offset=".48" stop-color="#fff"/>
+                <stop offset=".62" stop-color="#9686ff"/>
+                <stop offset=".79" stop-color="#efbaff"/>
+                <stop offset="1" stop-color="#a9baff"/>
+            </linearGradient>
+            <linearGradient id="edge" x2=".45" y2="1">
+                <stop stop-color="#fff" stop-opacity=".65"/>
+                <stop offset=".4" stop-color="#bfc6df" stop-opacity=".15"/>
+                <stop offset="1" stop-color="#151621" stop-opacity=".8"/>
+            </linearGradient>
+        </defs>
+    </svg>
+    <template id="glass">
+        <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
+            <use href="#folder" x="-1" y="1.5" stroke="url(#edge)" stroke-width="3"/>
+            <use href="#folder" x="-1" y="1.5" stroke="url(#glint)" stroke-width=".45" opacity=".55"/>
+            <use href="#folder" stroke="url(#glint)" stroke-width="1.6" style="opacity:calc(.35 + var(--rim))"/>
+        </svg>
+    </template>
 <header>
         <div>
             <small>ORBIT ARCHIVE · <span></span> PIECES</small>
@@ -165,7 +209,8 @@ for (const [index, name] of settings.photos.entries()) {
     tile.className = 'tile';
     const title = name.replaceAll('-', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
     const url = settings.folder + name + '.webp';
-    tile.style.backgroundImage = 'url("' + url + '")';
+    tile.style.setProperty('--photo', 'url("' + url + '")');
+    tile.append(document.getElementById('glass').content.cloneNode(true));
     tile.ariaLabel = title;
     tile.onclick = () => {
         if (!drag?.moved) {
