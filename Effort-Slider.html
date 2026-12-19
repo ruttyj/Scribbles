@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Effort Slider</title>
+  <style>
+    @property --angle {
+      syntax: "<angle>";
+      inherits: true;
+      initial-value: 0deg;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(ellipse at center, #0c1726, #060a11 70%);
+      font: 15px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      color: #c4cedd;
+      color-scheme: dark;
+    }
+
+    main {
+      --angle: 0deg;
+      --power: 1;
+      --position: 100%;
+      --spectrum: linear-gradient(100deg, #4984ff, #28dfff 52%, #47ffad);
+      --edge: conic-gradient(from var(--angle), #287aff, #77ebff 14%, #0b836e 22%,
+        #53ffc0 36%, #1854da 50%, #45eaff 63%, #335cff 80%, #82caff 90%, #287aff);
+      isolation: isolate;
+      position: relative;
+      width: min(422px, 90vw);
+      border-radius: 30px;
+      background: #323c4c;
+      box-shadow: 0 22px 44px #0009;
+    }
+    main.ultra { animation: orbit 7s linear infinite; }
+    @keyframes orbit { to { --angle: 360deg; } }
+    main::before, main::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--edge);
+      opacity: var(--power);
+      transition: opacity .35s;
+      z-index: -1;
+    }
+    main::before {
+      filter: blur(26px);
+      opacity: calc(var(--power) * var(--power) * .46);
+    }
+    .panel {
+      margin: 1px;
+      border-radius: 29px;
+      padding: 24px clamp(18px, 5vw, 26px) 30px;
+      background: linear-gradient(115deg, #151e2def, #0d1420fa 50%, #101c26f2), #0d1420d9;
+      box-shadow: inset 0 0 16px rgb(41 180 255 / calc(.11 * var(--power)));
+    }
+    header, .captions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header { position: relative; }
+    #level {
+      display: inline-flex;
+      margin-left: 10px;
+      font-weight: 600;
+      filter: saturate(var(--power)) brightness(1.2);
+    }
+    #level span {
+      background: linear-gradient(100deg, #599bff, #28dfff 45%, #47ffad 88%);
+      background-size: var(--letters) 100%;
+      background-position: var(--offset) center;
+      background-clip: text;
+      color: transparent;
+    }
+    button {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      padding: 0;
+      border: none;
+      background: #ffffff12;
+      color: inherit;
+      cursor: help;
+      font: bold 12px Arial;
+    }
+    button:hover { background: #ffffff26; }
+    #help {
+      position: absolute;
+      right: -8px;
+      bottom: 100%;
+      width: min(238px, 75vw);
+      padding: 12px 14px;
+      margin: 0 0 8px;
+      border-radius: 14px;
+      background: #1b293a;
+      box-shadow: 0 6px 20px #0008;
+      font-size: 13px;
+      line-height: 1.45;
+      visibility: hidden;
+    }
+    button:is(:hover, :focus) + #help { visibility: visible; }
+    .captions {
+      margin-top: 22px;
+      font-size: 13px;
+      color: #aab7cb;
+    }
+    .slider {
+      position: relative;
+      height: 44px;
+      margin-top: 1px;
+    }
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      margin: 0;
+      cursor: grab;
+      touch-action: pan-y;
+    }
+    input:active { cursor: grabbing; }
+    .slider:has(:focus-visible) .thumb {
+      outline: 2px solid #77ddff;
+      outline-offset: 3px;
+    }
+    .track {
+      position: absolute;
+      inset: 19px 0;
+      border-radius: 6px;
+      background: #334054;
+    }
+    .fill, .fill::before {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: var(--spectrum);
+    }
+    .fill {
+      clip-path: inset(0 calc(100% - var(--position) - 14px) 0 0 round 6px);
+      filter: saturate(var(--power));
+    }
+    .fill::before {
+      content: "";
+      background: #aebfd4;
+      opacity: calc(1 - var(--power));
+    }
+    .halo {
+      position: absolute;
+      inset: -2px 0;
+      filter: blur(8px);
+      opacity: calc(.7 * var(--power));
+    }
+    .stops {
+      position: absolute;
+      inset: 0 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .stops i {
+      width: 2px;
+      height: 2px;
+      border-radius: 50%;
+      background: #fffd;
+    }
+    .thumb {
+      position: absolute;
+      left: var(--position);
+      margin-left: -14px;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, white, #defaff);
+      box-shadow: 0 3px 10px #0008, 0 0 15px rgb(93 255 203 / var(--power));
+      transition: scale .16s;
+    }
+    .slider:active .thumb { scale: 1.12; }
+    small {
+      position: absolute;
+      left: 40%;
+      top: 26px;
+      transform: translateX(-50%);
+      color: #99a9be;
+      font-size: 11px;
+    }
+    .recommended small { color: #6eeaff; }
+    .spark {
+      position: absolute;
+      top: 50%;
+      left: var(--position);
+      pointer-events: none;
+      background: currentColor;
+      clip-path: polygon(50% 0, 62% 37%, 100% 50%, 62% 63%, 50% 100%, 38% 63%, 0 50%, 38% 37%);
+    }
+    @media (max-height: 320px) {
+      #help {
+        top: 100%;
+        bottom: auto;
+        margin-top: 5px;
+        z-index: 1;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      main.ultra { animation: none; }
+      main::before, main::after, .thumb { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main class="ultra">
+    <div class="panel">
+      <header>
+        <label for="effort">Effort<span id="level" aria-hidden="true"></span></label>
+        <button aria-label="About effort" aria-describedby="help">?</button>
+        <p id="help" role="tooltip">Higher effort gives the model more time to reason. High is recommended for most tasks.</p>
+      </header>
+      <div class="captions"><span>Faster</span><span>Smarter</span></div>
+      <div class="slider">
+        <div class="track">
+          <div class="halo"><div class="fill"></div></div>
+          <div class="fill"></div>
+          <div class="stops">
+            <i></i><i></i><i></i><i></i><i></i><i></i>
+            <div class="thumb"></div>
+            <small>Recommended</small>
+          </div>
+        </div>
+        <input id="effort" type="range" min="0" max="5" value="5" aria-valuetext="Ultra">
+      </div>
+    </div>
+  </main>
+  <script>
+    const card = document.querySelector('main');
+    const slider = document.querySelector('#effort');
+    const stops = document.querySelector('.stops');
+    const label = document.querySelector('#level');
+    const thumb = document.querySelector('.thumb');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    const levels = ['Low', 'Medium', 'High', 'Extra', 'Max', 'Ultra'];
+    const maximum = levels.length - 1;
+    let selected = slider.valueAsNumber;
+    let position = selected;
+    let target = selected;
+    let velocity = 0;
+    let frame = 0;
+    let lastTime = 0;
+    let audio;
+    let charge;
+
+    function showLabel(name, direction) {
+      label.replaceChildren();
+      label.style.setProperty('--letters', name.length * 100 + '%');
+      for (const [index, letter] of [...name].entries()) {
+        const span = document.createElement('span');
+        span.textContent = letter;
+        span.style.setProperty('--offset', index / (name.length - 1) * 100 + '%');
+        label.append(span);
+
+        if (direction && !reduced.matches) {
+          span.animate([
+            { transform: 'translateY(' + direction * 9 + 'px)', opacity: 0, filter: 'blur(3px)' },
+            { transform: 'translateY(0)', opacity: 1, filter: 'blur(0)' }
+          ], { duration: 250, delay: 28 * index, easing: 'ease-out', fill: 'backwards' });
+        }
+      }
+    }
+
+    function chime(level) {
+      if (!window.AudioContext) {
+        return;
+      }
+
+      audio ??= new AudioContext();
+      const tone = audio.createOscillator();
+      const gain = audio.createGain();
+      const now = audio.currentTime;
+      tone.frequency.value = [330, 392, 494, 587, 659, 784][level];
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(.055, now + .008);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + .27);
+      tone.connect(gain).connect(audio.destination);
+      tone.start();
+      tone.stop(now + .28);
+    }
+
+    function sparkle(count) {
+      const colors = ['#69edff', '#76ffbf', '#629bff', '#fff'];
+      for (let index = 0; index < count; index++) {
+        const spark = document.createElement('span');
+        spark.className = 'spark';
+        spark.style.color = colors[index % colors.length];
+        spark.style.width = spark.style.height = 4 + Math.random() * 7 + 'px';
+        stops.append(spark);
+
+        const angle = Math.random() * 2 * Math.PI;
+        const radius = 22 + Math.random() * (count + 15);
+        const x = Math.cos(angle) * radius;
+        const y = Math.sin(angle) * radius;
+        const flight = spark.animate([
+          { transform: 'translate(-50%, -50%) scale(.2)' },
+          { opacity: 1, offset: .3 },
+          { transform: 'translate(' + x + 'px,' + y + 'px) rotate(90deg)', opacity: 0 }
+        ], { duration: 350 + Math.random() * 360, easing: 'ease-out' });
+        flight.onfinish = () => spark.remove();
+      }
+    }
+
+    function burst() {
+      sparkle(28);
+      thumb.animate({ scale: [1, 1.35, .93, 1] }, 350);
+      card.animate({ translate: ['0', '-2px', '2px', '-1px', '0'] }, 180);
+    }
+
+    function select(level) {
+      if (level === selected) {
+        return;
+      }
+
+      const direction = Math.sign(level - selected);
+      selected = level;
+      slider.value = level;
+      card.classList.toggle('recommended', level === 2);
+      slider.setAttribute('aria-valuetext', levels[level] + (level === 2 ? ', recommended' : ''));
+      card.classList.toggle('ultra', level === maximum);
+      card.style.setProperty('--power', level / maximum);
+      showLabel(levels[level], direction);
+      chime(level);
+      charge?.cancel();
+
+      if (direction > 0 && !reduced.matches) {
+        sparkle(level + 2);
+        if (level === maximum) {
+          charge = thumb.animate({ scale: [1, .72], filter: ['none', 'brightness(1.6)'] }, 240);
+          charge.onfinish = burst;
+        }
+      }
+    }
+
+    function spring(time) {
+      const dt = Math.min(.032, (time - lastTime) / 1000);
+      lastTime = time;
+      velocity += ((target - position) * 550 - velocity * 36) * dt;
+      position += velocity * dt;
+      frame = 0;
+      if (reduced.matches || (Math.abs(target - position) < .001 && Math.abs(velocity) < .02)) {
+        position = target;
+        velocity = 0;
+      } else {
+        frame = requestAnimationFrame(spring);
+      }
+      card.style.setProperty('--position', position / maximum * 100 + '%');
+    }
+
+    function move(value) {
+      target = value;
+      select(Math.round(value));
+      if (!frame) {
+        lastTime = performance.now();
+        frame = requestAnimationFrame(spring);
+      }
+    }
+
+    function follow(event) {
+      const bounds = stops.getBoundingClientRect();
+      const ratio = (event.clientX - bounds.left) / bounds.width;
+      move(Math.min(1, Math.max(0, ratio)) * maximum);
+    }
+
+    slider.addEventListener('pointerdown', event => {
+      if (!event.isPrimary || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      slider.focus({ preventScroll: true });
+      slider.setPointerCapture(event.pointerId);
+      follow(event);
+    });
+    slider.addEventListener('pointermove', event => {
+      if (slider.hasPointerCapture(event.pointerId)) {
+        follow(event);
+      }
+    });
+    slider.addEventListener('lostpointercapture', () => move(selected));
+    slider.addEventListener('input', () => move(slider.valueAsNumber));
+    showLabel(levels[selected], 0);
+  </script>
+</body>
+</html>

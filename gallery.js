@@ -15,6 +15,11 @@ window.scribbles = [
     "preview": "previews/Cubes/Prism.html.webp"
   },
   {
+    "path": "Effort-Slider.html",
+    "title": "Effort Slider",
+    "preview": "previews/Effort-Slider.html.webp"
+  },
+  {
     "path": "Glass-Folder-Cards.html",
     "title": "Glass Folder Cards",
     "preview": "previews/Glass-Folder-Cards.html.webp"
