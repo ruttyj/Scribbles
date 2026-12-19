@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neon Glass Card</title>
+<meta name="source" content="https://horizonx.so/tools/neon-glass-card">
+<script type="application/json" id="settings">
+{
+    "eyebrow": "Signal 07",
+    "title": "Halcyon Drift",
+    "description": "Nine minutes of tide, recorded off a pier that no longer stands.",
+    "meta": "Ambient · 9:41",
+    "action": "Listen",
+    "primary": "#777cff",
+    "secondary": "#00aaff",
+    "cycleMs": 4600
+}
+</script>
+<style id="styles">
+* { box-sizing: border-box }
+body { margin: 0; background: #000; color: #fff; font-family: Arial, sans-serif }
+button { cursor: pointer; color: inherit; font: inherit }
+button:focus-visible { outline: 2px solid #8feaff; outline-offset: 4px }
+body { display: grid; place-items: center; min-height: 100svh; overflow-x: clip }
+main { width: min(336px, 88vw); position: relative; margin: 24px 0; isolation: isolate }
+button {
+    width: 100%; min-height: min(452px, 82svh); padding: 26px; border-radius: 30px;
+    display: flex; flex-direction: column; text-align: left;
+    position: relative; isolation: isolate; border: 1px solid #ffffff24;
+    background: linear-gradient(160deg, #29292b, #09090a 92%);
+    box-shadow: inset 0 1px #ffffff25, inset 0 0 40px #858aff1a, 0 24px 65px #647eff09;
+    transition: box-shadow .35s, transform .35s;
+}
+button::before, button::after, .bloom {
+    content: ""; position: absolute; inset: -1px; border-radius: inherit;
+    pointer-events: none; z-index: -1;
+    background: radial-gradient(ellipse 68% 49% at var(--x) var(--y), var(--primary), transparent 72%),
+                radial-gradient(ellipse 65% 46% at calc(100% - var(--x)) calc(100% - var(--y)), var(--secondary), transparent 73%);
+    transition: opacity .4s;
+}
+button::before { opacity: .34 }
+button::after {
+    padding: 1px; opacity: .65;
+    mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+    mask-composite: exclude;
+}
+.bloom { filter: blur(30px); opacity: 0; border-radius: 30px; inset: -16px }
+main.active .bloom { opacity: .78 }
+.active button {
+    box-shadow: inset 0 0 42px #727bff38, 0 0 30px #526aff42;
+    transform: translateY(-4px) scale(1.018);
+}
+.active button::before { opacity: .83 }
+.active button::after { opacity: 1; padding: 2px; filter: brightness(1.65) }
+.active .icon { color: white; box-shadow: 0 0 32px var(--primary) }
+.active b { color: white }
+.active small, .active .description, .active .bottom {
+    color: #f3f5ff;
+    text-shadow: 0 1px 4px #000b;
+}
+@media(prefers-reduced-motion:reduce) {
+    .active button { transform: none }
+}
+.icon {
+    display: grid; place-items: center; width: 50px; height: 50px; margin-bottom: auto;
+    color: var(--primary); background: #ffffff12; border-radius: 13px;
+    border: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+    box-shadow: 0 0 30px #757aff36;
+}
+small { margin: 54px 0 6px; font: bold 10px Arial; letter-spacing: 1.8px; text-transform: uppercase }
+small, b { color: color-mix(in srgb, var(--primary) 82%, white) }
+strong { font-size: 24px; letter-spacing: -1px }
+.description { margin: 6px 0 22px; font-size: 13.5px; line-height: 1.35; letter-spacing: -.25px; color: #ffffffa6 }
+.bottom {
+    width: 100%; padding-top: 15px; border-top: 1px solid #ffffff22; display: flex;
+    justify-content: space-between; font-size: 11.5px; color: #ffffff80;
+}
+b::after { content: " →"; margin-left: 6px }
+</style>
+</head>
+<body>
+<main id="neon-glass-card">
+<div class="bloom"></div>
+    <button aria-pressed="false">
+        <span class="icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3Q13 11 21 12Q13 13 12 21Q11 13 3 12Q11 11 12 3Z" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            </svg>
+        </span>
+        <small></small>
+        <strong></strong>
+        <span class="description"></span>
+        <span class="bottom"><span></span><b></b></span>
+    </button>
+</main>
+<script id="behavior">
+const settings = JSON.parse(document.getElementById('settings').textContent);
+const stage = document.querySelector('main');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const button = stage.querySelector('button');
+stage.querySelector('small').textContent = settings.eyebrow;
+stage.querySelector('strong').textContent = settings.title;
+stage.querySelector('.description').textContent = settings.description;
+stage.querySelector('.bottom span').textContent = settings.meta;
+stage.querySelector('b').textContent = settings.action;
+stage.style.setProperty('--primary', settings.primary);
+stage.style.setProperty('--secondary', settings.secondary);
+
+let phase = 0;
+let previousTime = 0;
+let frame;
+let hovering = false;
+function illuminate() {
+    const angle = phase - 2.35;
+    stage.style.setProperty('--x', (50 + 48 * Math.cos(angle)) + '%');
+    stage.style.setProperty('--y', (50 + 58 * Math.sin(angle)) + '%');
+}
+
+function sweep(now) {
+    phase += (now - previousTime) * 2 * Math.PI / settings.cycleMs;
+    previousTime = now;
+    illuminate();
+    frame = requestAnimationFrame(sweep);
+}
+
+function update() {
+    const active = hovering || button.matches(':focus-visible') || button.ariaPressed === 'true';
+    stage.classList.toggle('active', active);
+    cancelAnimationFrame(frame);
+    if (active && !reducedMotion) {
+        previousTime = performance.now();
+        frame = requestAnimationFrame(sweep);
+    } else {
+        phase = 0;
+        illuminate();
+    }
+}
+
+button.onclick = () => {
+    button.ariaPressed = String(button.ariaPressed !== 'true');
+    update();
+};
+stage.onpointerenter = event => {
+    hovering = event.pointerType !== 'touch';
+    update();
+};
+stage.onpointerleave = () => {
+    hovering = false;
+    update();
+};
+button.onfocus = button.onblur = update;
+illuminate();
+update();
+</script>
+</body>
+</html>

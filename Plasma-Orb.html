@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plasma Orb</title>
+<meta name="source" content="https://horizonx.so/tools/plasma-orb">
+<script type="application/json" id="settings">
+{
+    "energy": 0.4,
+    "glow": 0.55,
+    "speed": 1,
+    "diameter": 342,
+    "tint": [
+        0.36,
+        0.66,
+        0.85
+    ]
+}
+</script>
+<style id="styles">
+* { box-sizing: border-box }
+body { margin: 0; background: #000; color: #fff; font-family: Arial, sans-serif }
+button { cursor: pointer; color: inherit; font: inherit }
+button:focus-visible { outline: 2px solid #8feaff; outline-offset: 4px }
+main { position: relative; display: grid; place-items: center; height: 100svh; overflow: hidden }
+canvas {
+    width: min(118vmin, var(--size)); aspect-ratio: 1; touch-action: none;
+    cursor: grab; border-radius: 50%; position: absolute;
+}
+canvas:active { cursor: grabbing }
+canvas:focus-visible { outline: 1px solid #99ddff66 }
+</style>
+</head>
+<body>
+<main id="plasma-orb">
+<canvas role="button" tabindex="0" aria-label="Plasma orb. Drag to rotate, press Space to pause or play"></canvas>
+</main>
+<script id="behavior">
+const settings = JSON.parse(document.getElementById('settings').textContent);
+const stage = document.querySelector('main');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canvas = stage.querySelector('canvas');
+stage.style.setProperty('--size', settings.diameter * 1.6 + 'px');
+const gl = canvas.getContext('webgl2', {alpha: false, antialias: false});
+const vertex = `#version 300 es
+out vec2 uv;
+void main() {
+    vec2 corner = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
+    uv = corner * 1.6;
+    gl_Position = vec4(corner, 0., 1.);
+}`;
+
+const fragment = `#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 pixel;
+uniform float time, energy, glow, wave;
+uniform vec2 rotation, pointer;
+uniform vec3 tint;
+
+float hash(vec3 p) {
+    p = fract(p * vec3(.1031, .1030, .0973));
+    p += dot(p, p.yxz + 33.33);
+    return fract((p.x + p.y) * p.z);
+}
+
+float noise(vec3 p) {
+    vec3 cell = floor(p);
+    vec3 f = fract(p);
+    f = f * f * (3. - 2. * f);
+    vec2 step = vec2(1., 0.);
+    float bottom = mix(mix(hash(cell), hash(cell + step.xyy), f.x),
+                       mix(hash(cell + step.yxy), hash(cell + step.xxy), f.x), f.y);
+    float top = mix(mix(hash(cell + step.yyx), hash(cell + step.xyx), f.x),
+                    mix(hash(cell + step.yxx), hash(cell + 1.), f.x), f.y);
+    return mix(bottom, top, f.z);
+}
+
+mat2 spin(float angle) {
+    float c = cos(angle), s = sin(angle);
+    return mat2(c, s, -s, c);
+}
+
+// Sample luminous contours on nested shells at different depths.
+float filament(vec3 p) {
+    p.xz = spin(rotation.x + time * .16) * p.xz;
+    p.yz = spin(rotation.y) * p.yz;
+    p = p * 4. + vec3(2., time * .21, 5.);
+    p += .62 * sin(p.yzx * 1.8 + time * .36);
+    float field = noise(p) + .44 * noise(p * 2.7) + .17 * noise(p * 6.7) + .08 * noise(p * 15.);
+    float d = abs(field - .84);
+    return .55 * exp(-d * 105.) + .15 * exp(-d * 19.) + .038 * field;
+}
+
+void main() {
+    float r = length(uv);
+    float angle = atan(uv.y, uv.x);
+    float highlight = pow(max(0., cos(3. * angle + 1.9)), 3.);
+    float rim = exp(-abs(r - 1.) * 18.);
+    float halo = exp(-abs(r - 1.) * 6.);
+    vec3 light = mix(tint, vec3(1.), .45);
+    vec3 color = light * highlight * glow * (.36 * rim + .22 * halo);
+    if (r < 1.) {
+        color += tint * vec3(.12, .10, .14);
+        color += light * rim * (.25 + .49 * highlight);
+        color += light * highlight * .22 * halo;
+        vec2 point = uv - pointer * .075 * (1. - r);
+        float radius = length(point);
+        float plasma = 0.;
+        for (int i = 0; i < 6; ++i) {
+            float shell = .34 + .105 * float(i);
+            if (radius < shell) {
+                float z = sqrt(shell * shell - radius * radius);
+                plasma += filament(vec3(point, z)) * (1. - shell * .79);
+            }
+        }
+        float rays = noise(vec3(cos(angle) * 130., sin(angle) * 130., time * .23));
+        float grain = hash(vec3(floor(uv * 300.), floor(time * 8.)));
+        float dust = pow(grain, 88.) * .38 + grain * .06;
+        float core = exp(-radius * 5.3);
+        float intensity = plasma * (1.08 + grain * .64) + rays * .13 + dust + core * 1.18;
+        color += tint * intensity * (energy + .51) * (1. - smoothstep(.52, 1., radius));
+        color += light * core * (.36 + energy);
+    }
+    float front = exp(-35. * abs(r - wave * 1.35)) * (1. - wave);
+    color += light * front * 1.2;
+    color += tint * (halo + .4 * rim) * max(0., energy - .4) * .48;
+    color *= 1. - smoothstep(1.32, 1.58, r);
+    pixel = vec4(color, 1.);
+}`;
+
+function compile(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        throw new Error(gl.getShaderInfoLog(shader));
+    }
+    return shader;
+}
+
+function webGLRenderer() {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, fragment));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(program));
+    }
+    gl.useProgram(program);
+    const uniforms = {};
+    for (const key of ['time', 'energy', 'rotation', 'glow', 'pointer', 'tint', 'wave']) {
+        uniforms[key] = gl.getUniformLocation(program, key);
+    }
+    gl.uniform3fv(uniforms.tint, settings.tint);
+    gl.uniform1f(uniforms.glow, settings.glow);
+    return (time, power, wave, x, y, yaw, pitch) => {
+        gl.uniform1f(uniforms.time, time);
+        gl.uniform1f(uniforms.wave, wave);
+        gl.uniform1f(uniforms.energy, settings.energy + power);
+        gl.uniform2f(uniforms.pointer, x * power, y * power);
+        gl.uniform2f(uniforms.rotation, yaw, pitch);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+    };
+}
+
+function canvasRenderer() {
+    const ctx = canvas.getContext('2d');
+    const radius = canvas.width / 3.2;
+    ctx.translate(canvas.width / 2, canvas.height / 2);
+    ctx.scale(radius, radius);
+    const glass = ctx.createRadialGradient(0, 0, 0, 0, 0, 1.45);
+    glass.addColorStop(0, '#dbf8ff');
+    glass.addColorStop(.18, '#26628d');
+    glass.addColorStop(.56, '#081524');
+    glass.addColorStop(.67, '#26455e');
+    glass.addColorStop(.69, '#96cced');
+    glass.addColorStop(.695, '#061422');
+    glass.addColorStop(1, '#000');
+    return (time, power, wave, x, y, yaw, pitch) => {
+        ctx.fillStyle = glass;
+        ctx.fillRect(-1.6, -1.6, 3.2, 3.2);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const glow = ctx.createRadialGradient(.2 * x, -.2 * y, 0, 0, 0, 1.3);
+        glow.addColorStop(0, '#79ccff');
+        glow.addColorStop(.75, '#194872');
+        glow.addColorStop(1, 'transparent');
+        ctx.globalAlpha = Math.min(1, power * .7);
+        ctx.fillStyle = glow;
+        ctx.fillRect(-1.5, -1.5, 3, 3);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#acf1ff36';
+        ctx.lineWidth = .006;
+        for (let i = 0; i < 64; i++) {
+            ctx.beginPath();
+            ctx.moveTo(x * power * .08, -y * power * .08);
+            for (let j = 1; j <= 70; j++) {
+                const distance = j * (.009 + .003 * Math.sin(i + pitch + time));
+                const angle = i * 2.4 + yaw + time * .21 + .18 * Math.sin(j * .18 + time + i)
+                    + .035 * Math.sin(j * 1.9 + i * 5 + time * 3);
+                ctx.lineTo(distance * Math.cos(angle), distance * Math.sin(angle));
+            }
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1 - wave;
+        ctx.strokeStyle = '#c1f5ff';
+        ctx.lineWidth = .028;
+        ctx.beginPath();
+        ctx.arc(0, 0, wave * 1.35, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+    };
+}
+
+function start() {
+    canvas.width = canvas.height = Math.min(850, Math.round(canvas.clientWidth * devicePixelRatio));
+    const draw = gl ? webGLRenderer() : canvasRenderer();
+
+    let paused = reducedMotion;
+    let time = 0;
+    let last = performance.now();
+    let x = 0;
+    let y = 0;
+    let yaw = 0;
+    let pitch = 0;
+    let power = 0;
+    let proximity = 0;
+    let frame;
+    let pulseStart = -Infinity;
+
+    function render(now) {
+        const delta = Math.min(.08, (now - last) / 1000);
+        last = now;
+        if (!paused) {
+            time += delta * settings.speed;
+        }
+        power += (proximity - power) * (1 - Math.exp(-delta * 9));
+        const wave = Math.min(1, Math.max(0, (now - pulseStart) / 900));
+        const burst = 1.15 * (1 - wave) ** 2;
+        draw(time, power + burst, reducedMotion ? 1 : wave, x, y, yaw, pitch);
+        frame = null;
+        if (!paused || wave < 1 || Math.abs(proximity - power) > .001) {
+            requestDraw();
+        }
+    }
+
+    function requestDraw() {
+        if (!frame) {
+            frame = requestAnimationFrame(render);
+        }
+    }
+
+    function react(event) {
+        const box = canvas.getBoundingClientRect();
+        x = ((event.clientX - box.left) / box.width - .5) * 3.2;
+        y = (.5 - (event.clientY - box.top) / box.height) * 3.2;
+        proximity = Math.min(1, Math.max(0, (1.5 - Math.hypot(x, y)) * 1.65));
+        if (canvas.hasPointerCapture(event.pointerId)) {
+            yaw += event.movementX * .013;
+            pitch += event.movementY * .013;
+            proximity += .6;
+        }
+        requestDraw();
+    }
+    canvas.onpointerdown = event => {
+        pulseStart = performance.now();
+        canvas.setPointerCapture(event.pointerId);
+        react(event);
+    };
+    canvas.onpointerenter = canvas.onpointermove = react;
+    canvas.onpointerup = event => {
+        canvas.releasePointerCapture(event.pointerId);
+        react(event);
+        if (event.pointerType === 'touch') {
+            proximity = 0;
+        }
+    };
+    canvas.onpointerleave = canvas.onpointercancel = () => {
+        proximity = 0;
+        requestDraw();
+    };
+    canvas.onkeydown = event => {
+        if (event.key === 'Enter') {
+            pulseStart = performance.now();
+            requestDraw();
+        } else if (event.key === ' ') {
+            event.preventDefault();
+            paused = !paused;
+            requestDraw();
+        }
+    };
+    requestDraw();
+}
+
+start();
+</script>
+</body>
+</html>

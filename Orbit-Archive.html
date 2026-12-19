@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orbit Archive</title>
+<meta name="source" content="https://horizonx.so/tools/orbit-archive">
+<script type="application/json" id="settings">
+{
+    "folder": "Orbit-Archive/",
+    "photos": [
+        "monochrome-portrait",
+        "curls-portrait",
+        "editorial-profile",
+        "black-veil",
+        "monochrome-veil",
+        "silver-mask",
+        "aluminium-macro",
+        "turquoise-visor",
+        "cobalt-visor",
+        "blue-silhouette",
+        "violet-visor",
+        "pink-visor",
+        "magenta-portrait",
+        "emerald-profile",
+        "lime-profile",
+        "graphite-ring",
+        "graphite-macro",
+        "ivory-controller",
+        "ivory-headphones",
+        "sand-silhouette",
+        "amber-shield",
+        "orange-silhouette",
+        "amber-portrait",
+        "felt-waves"
+    ],
+    "initial": 7,
+    "autoplayMs": 3600,
+    "tilt": 58,
+    "turn": -32
+}
+</script>
+<style id="styles">
+* { box-sizing: border-box }
+body { margin: 0; background: #000; color: #fff; font-family: Arial, sans-serif }
+button { cursor: pointer; color: inherit; font: inherit }
+button:focus-visible { outline: 2px solid #8feaff; outline-offset: 4px }
+body { background: #050608; color: #edece8 }
+main {
+    position: relative; min-height: 100svh; padding: 1.5vmin 4vmin 3vmin; overflow: hidden;
+    background: radial-gradient(ellipse 62% 44% at 31% 59%, #17191c, transparent);
+}
+header { display: flex; align-items: flex-start; justify-content: space-between }
+small, output, aside, nav { font: 11px Consolas, monospace; letter-spacing: 1.7px; color: #aaa9a5 }
+small::before { content: ""; display: inline-block; margin: 0 10px 3px 0; width: 18px; height: 1px; background: currentColor }
+h1 { margin: 10px 0 7px; font: 400 clamp(32px,4.3vw,64px) 'Segoe UI',sans-serif; letter-spacing: -2px }
+p { color: #999; font-size: 14px; line-height: 1.5; max-width: 350px; margin: 0; letter-spacing: -.35px }
+output { font-size: 16px; white-space: nowrap }
+output span { color: #eee; font-size: 38px; letter-spacing: -2px; margin-right: 8px }
+.gallery { display: grid; align-items: center; grid-template-columns: 56% 38%; justify-content: space-between; margin-top: 4vh }
+.ring {
+    position: relative; width: 100%; aspect-ratio: 1.25; cursor: grab; touch-action: pan-y;
+    user-select: none; transform: rotate(var(--turn)); container-type: inline-size;
+}
+.ring:active { cursor: grabbing }
+.tile {
+    position: absolute; width: 23%; aspect-ratio: 1; top: 50%; left: 50%; padding: 0;
+    background-color: #141519; background-size: cover; background-position: center;
+    border-radius: 19%; border: 1px solid #ffffff50; box-shadow: -2px 2px 0 #393a43;
+    cursor: inherit; backface-visibility: hidden;
+}
+.tile::before {
+    content: ""; position: absolute; inset: 0; background: linear-gradient(140deg,#10101385,#09090d);
+    border-radius: inherit; opacity: var(--shade);
+}
+.tile.selected { outline: 2px solid #8ae3d1 }
+figure { margin: 0; width: min(100%, 57vh); justify-self: center }
+.photo { width: 100%; aspect-ratio: 1; border-radius: 6%; overflow: hidden; box-shadow: 0 28px 90px #899eb419; border: 1px solid #ffffff16 }
+img { display: block; width: 100%; height: 100%; object-fit: cover }
+figcaption { display: flex; align-items: baseline; gap: 16px; margin: 16px 0 6px; color: #bbb }
+h2 { margin: 0; font: 500 19px Arial; letter-spacing: -.5px }
+h2::after { display: block; content: "PHOTO"; margin-top: 6px; font: 10px monospace; letter-spacing: 2px; color: #929292 }
+nav { display: flex; gap: 10px; align-items: center; margin-top: 18px }
+nav button { height: 48px; min-width: 48px; background: #ffffff0d; border: 1px solid #ffffff26; border-radius: 25px; color: #eee; font: 22px Arial }
+nav button:hover { background: #ffffff25 }
+.play { padding: 0 19px; font: bold 11px monospace; letter-spacing: 1px }
+.ticks { display: flex; align-items: end; flex: 1; height: 22px; gap: 3px; margin-left: 8px }
+i { flex: 1; background: #ffffff25; height: 8px; border-radius: 1px; transition: height .25s }
+i.current { height: 22px; background: white }
+i:has(+ .current), .current + i { height: 13px; background: #666 }
+@media(max-width: 940px) {
+    .gallery { display: flex; flex-direction: column; gap: 3vh }
+    .ring { width: min(90vw, 48vh) }
+    figure { width: min(100%, 520px); display: grid; grid-template-columns: 45% 1fr; column-gap: 16px }
+    figcaption { align-self: center; flex-direction: column; gap: 8px }
+    nav { grid-column: span 2 }
+    output span { font-size: 24px }
+    output { font-size: 12px }
+    .ticks { gap: 2px }
+    h1 { font-size: 6vw; letter-spacing: -1px }
+    p { font-size: 12px; max-width: 65vw }
+}
+</style>
+</head>
+<body>
+<main id="orbit-archive">
+<header>
+        <div>
+            <small>ORBIT ARCHIVE · <span></span> PIECES</small>
+            <h1>Every frame, in orbit.</h1>
+            <p>Spin the ring to browse. The piece facing you steps out of the loop and opens up close.</p>
+        </div>
+        <output><span></span>/ <em></em></output>
+    </header>
+    <div class="gallery">
+        <div class="ring" aria-label="Photo carousel"></div>
+        <figure>
+            <div class="photo"><img alt=""></div>
+            <figcaption><aside></aside><h2></h2></figcaption>
+            <nav aria-label="Gallery controls">
+                <button aria-label="Previous photo">‹</button>
+                <button aria-label="Next photo">›</button>
+                <button class="play"></button>
+                <div class="ticks" aria-hidden="true"></div>
+            </nav>
+        </figure>
+    </div>
+</main>
+<script id="behavior">
+const settings = JSON.parse(document.getElementById('settings').textContent);
+const stage = document.querySelector('main');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ring = stage.querySelector('.ring');
+const picture = stage.querySelector('img');
+const ticks = stage.querySelector('.ticks');
+const [previous, next, play] = stage.querySelectorAll('nav button');
+const count = settings.photos.length;
+const tiles = [];
+let position = settings.initial - 1;
+let target = position;
+let current = -1;
+let playing = !reducedMotion;
+let timer;
+let drag;
+let lean = 0;
+let moving = false;
+
+ring.style.setProperty('--turn', settings.turn + 'deg');
+stage.querySelector('small span').textContent = count;
+stage.querySelector('output em').textContent = count;
+function wrap(value) {
+    return (value % count + count) % count;
+}
+
+for (const [index, name] of settings.photos.entries()) {
+    const tile = document.createElement('button');
+    tile.className = 'tile';
+    const title = name.replaceAll('-', ' ').replace(/\b\w/g, letter => letter.toUpperCase());
+    const url = settings.folder + name + '.webp';
+    tile.style.backgroundImage = 'url("' + url + '")';
+    tile.ariaLabel = title;
+    tile.onclick = () => {
+        if (!drag?.moved) {
+            go(wrap(index - Math.round(target) + count / 2) - count / 2);
+        }
+    };
+    tiles.push({tile, title, url});
+    ring.append(tile);
+    ticks.append(document.createElement('i'));
+}
+
+function show(index) {
+    current = index;
+    const number = String(index + 1).padStart(2, '0');
+    const {title, url} = tiles[index];
+    stage.querySelector('output span').textContent = number;
+    stage.querySelector('aside').textContent = 'No. ' + number;
+    stage.querySelector('h2').textContent = title;
+    picture.src = url;
+    picture.alt = title;
+    if (!reducedMotion) {
+        picture.animate([{opacity: .25, transform: 'scale(1.09)'}, {opacity: 1, transform: 'scale(1)'}], 420);
+    }
+    for (const [i, tick] of Array.from(ticks.children).entries()) {
+        tick.classList.toggle('current', i === index);
+    }
+}
+
+function draw() {
+    const index = wrap(Math.round(position));
+    if (index !== current) {
+        show(index);
+    }
+    const tilt = settings.tilt + lean;
+    const compression = Math.cos(tilt * Math.PI / 180);
+    for (const [i, {tile}] of tiles.entries()) {
+        const base = (i - position) * 2 * Math.PI / count;
+        const angle = base + .16 * Math.tanh(7 * Math.sin(base)) * Math.max(0, Math.cos(base));
+        const facing = Math.cos(angle);
+        const lift = Math.pow(Math.max(0, facing), 32);
+        const radius = 32 + 6 * lift;
+        const x = radius * facing;
+        const y = radius * Math.sin(angle) * compression;
+        const flip = facing < 0 ? 180 : 0;
+        tile.style.transform = `translate(-50%, -50%) translate(${x}cqw, ${y}cqw)
+            rotateX(${tilt}deg) rotateZ(${angle}rad) rotateX(-90deg) rotateY(${flip}deg) scale(${1 + lift * .22})`;
+        // Keep the featured photo above both neighbours throughout the handoff.
+        const depth = Math.round(1000 * (1 + Math.sin(angle)));
+        tile.style.zIndex = i === index ? 2001 : depth;
+        tile.style.setProperty('--shade', facing < 0 ? .94 : .25 * (1 - facing));
+        tile.classList.toggle('selected', i === index);
+    }
+}
+
+function animate() {
+    position += (target - position) * .14;
+    moving = !reducedMotion && Math.abs(target - position) > .002;
+    if (moving) {
+        requestAnimationFrame(animate);
+    } else {
+        position = target;
+    }
+    draw();
+}
+
+function schedule() {
+    clearTimeout(timer);
+    play.textContent = playing ? 'Ⅱ  PAUSE' : '▶  PLAY';
+    if (playing) {
+        timer = setTimeout(() => go(1), settings.autoplayMs);
+    }
+}
+
+function go(delta) {
+    target = Math.round(target) + delta;
+    if (!moving) {
+        animate();
+    }
+    schedule();
+}
+
+previous.onclick = () => go(-1);
+next.onclick = () => go(1);
+play.onclick = () => {
+    playing = !playing;
+    schedule();
+};
+window.onkeydown = event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        go(event.key === 'ArrowRight' ? 1 : -1);
+    }
+};
+let lastWheel = -Infinity;
+stage.addEventListener('wheel', event => {
+    if (event.ctrlKey || (stage.scrollHeight > innerHeight && !ring.contains(event.target))) {
+        return;
+    }
+    event.preventDefault();
+    if (event.timeStamp - lastWheel > 190) {
+        go(Math.sign(event.deltaY || event.deltaX));
+        lastWheel = event.timeStamp;
+    }
+}, {passive: false});
+ring.onpointerdown = event => {
+    clearTimeout(timer);
+    drag = {x: event.clientX, y: event.clientY, start: position, moved: false};
+    event.target.setPointerCapture(event.pointerId);
+};
+ring.onpointermove = event => {
+    if (!drag) {
+        if (!reducedMotion && !moving) {
+            lean = 5 * (event.clientY / innerHeight - .5);
+            draw();
+        }
+        return;
+    }
+    const distance = drag.x - event.clientX + event.clientY - drag.y;
+    if (Math.abs(distance) > 4 || drag.moved) {
+        drag.moved = true;
+        target = drag.start + distance / (ring.clientWidth * .095);
+        if (!moving) {
+            animate();
+        }
+    }
+};
+ring.onpointerup = ring.onpointercancel = () => {
+    go(0);
+    setTimeout(() => {
+        drag = null;
+    }, 0);
+};
+draw();
+schedule();
+</script>
+</body>
+</html>
