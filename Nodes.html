@@ -3702,7 +3702,7 @@ for(const [group,items] of [
  channels.append(row)
  }
 }
-const effectDefaults={bloom:100,tileBloom:100,wave:100,dust:100,mesh:128,web:155,bonds:99,grid:100,core:101,stream:93,ring:37,speed:54,orbit:22,moon:70,reach:15}
+const effectDefaults={bloom:45,tileBloom:88,wave:119,dust:100,mesh:157,web:155,bonds:27,grid:100,core:101,stream:0,ring:32,speed:149,orbit:19,moon:103,reach:15}
 function resetEffects(){
  for(const [k,ui] of Object.entries(rowsUI)){
  ui.slider.value=effectDefaults[k]??100
