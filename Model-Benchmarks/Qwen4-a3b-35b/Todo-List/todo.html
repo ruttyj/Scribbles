@@ -1,0 +1,1286 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<meta name="description" content="ember. — a warmer way to get things done. A polished Vue 3 task list.">
+<title>ember. — a warmer way to get things done</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='40' fill='%23ff6b35'/%3E%3C/svg%3E">
+<script>
+  /* Set theme before first paint to avoid a flash */
+  try { document.documentElement.dataset.theme = localStorage.getItem('ember.theme') || 'dark'; } catch (e) {}
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..700;1,9..144,400..700&family=Manrope:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   ember. — design tokens
+   An Operate surface: dense, action-first, warm.
+   ============================================================ */
+:root {
+  --font-ui: 'Manrope', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
+  --ring-c: 263.9; /* 2 * PI * 42 */
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14110e;
+  --bg-rail: #191512;
+  --surface: #1f1a16;
+  --surface-2: #2a231d;
+  --surface-3: #352c23;
+  --border: #362d25;
+  --border-strong: #4c4034;
+  --text: #f2ece2;
+  --text-2: #b0a494;
+  --text-3: #7c7161;
+  --accent: #ff6b35;
+  --accent-ink: #241009;
+  --accent-soft: rgba(255, 107, 53, .14);
+  --accent-ring: rgba(255, 107, 53, .25);
+  --success: #7dc98f;
+  --danger: #ff6257;
+  --danger-soft: rgba(255, 98, 87, .14);
+  --warn: #f5a524;
+  --warn-soft: rgba(245, 165, 36, .13);
+  --p-low: #8fbf7a;
+  --p-med: #f2a33c;
+  --p-high: #ff6257;
+  --shadow: 0 14px 38px rgba(0, 0, 0, .38);
+  --shadow-sm: 0 2px 10px rgba(0, 0, 0, .28);
+  --noise-o: .05;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f1e7;
+  --bg-rail: #f0eadc;
+  --surface: #fcf9f2;
+  --surface-2: #f1eadb;
+  --surface-3: #e6ddca;
+  --border: #e1d7c4;
+  --border-strong: #c9bb9f;
+  --text: #28211a;
+  --text-2: #6d6252;
+  --text-3: #9a8e7b;
+  --accent: #d9480f;
+  --accent-ink: #fff6ef;
+  --accent-soft: rgba(217, 72, 15, .10);
+  --accent-ring: rgba(217, 72, 15, .22);
+  --success: #3f8f5f;
+  --danger: #c93a2e;
+  --danger-soft: rgba(201, 58, 46, .10);
+  --warn: #a8720e;
+  --warn-soft: rgba(168, 114, 14, .12);
+  --p-low: #5c8a46;
+  --p-med: #a8720e;
+  --p-high: #c93a2e;
+  --shadow: 0 14px 38px rgba(96, 74, 42, .16);
+  --shadow-sm: 0 2px 10px rgba(96, 74, 42, .12);
+  --noise-o: .035;
+}
+
+/* ============================================================
+   base
+   ============================================================ */
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font-ui);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  transition: background-color .4s ease, color .4s ease;
+}
+/* warm ambient glow + faint grain */
+body::before {
+  content: "";
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(1100px 700px at 88% -12%, var(--accent-soft), transparent 62%),
+    radial-gradient(900px 600px at -10% 108%, var(--accent-soft), transparent 58%);
+}
+body::after {
+  content: "";
+  position: fixed; inset: 0; z-index: 0; pointer-events: none;
+  opacity: var(--noise-o);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+#app { position: relative; z-index: 1; min-height: 100vh; }
+[v-cloak] { display: none; }
+
+::selection { background: var(--accent); color: var(--accent-ink); }
+* { scrollbar-width: thin; scrollbar-color: var(--surface-3) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 8px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: var(--border-strong); }
+
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+kbd {
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 700;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-bottom-width: 2px; border-radius: 5px; padding: 1.5px 6px;
+  color: var(--text-2); white-space: nowrap;
+}
+
+/* ============================================================
+   shell
+   ============================================================ */
+.shell {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  max-width: 1280px;
+  margin: 0 auto;
+  min-height: 100vh;
+}
+
+/* ---------- left rail ---------- */
+.rail {
+  position: sticky; top: 0;
+  height: 100vh; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 26px;
+  padding: 30px 24px 22px;
+  background: var(--bg-rail);
+  border-right: 1px solid var(--border);
+  transition: background-color .4s ease, border-color .4s ease;
+}
+.rail-top { display: flex; flex-direction: column; gap: 20px; }
+
+.brand-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-size: 30px; font-weight: 600; letter-spacing: -.02em; line-height: 1;
+}
+.brand-dot { color: var(--accent); }
+.brand-tag {
+  margin: 6px 0 0;
+  font-family: var(--font-display); font-style: italic;
+  font-size: 13.5px; color: var(--text-2);
+}
+
+.date-card { display: flex; flex-direction: column; line-height: 1; }
+.date-week {
+  font-size: 11px; font-weight: 700; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-2);
+}
+.date-day {
+  font-family: var(--font-display);
+  font-size: 58px; font-weight: 600; letter-spacing: -.03em;
+  margin: 4px 0 2px; color: var(--text);
+}
+.date-month { font-size: 13px; color: var(--text-2); font-weight: 500; }
+
+.rail-h {
+  display: flex; align-items: center; justify-content: space-between;
+  margin: 0 0 10px;
+  font-size: 11px; font-weight: 800; letter-spacing: .14em;
+  text-transform: uppercase; color: var(--text-3);
+}
+.link-reset {
+  font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none;
+  color: var(--accent);
+}
+.link-reset:hover { text-decoration: underline; }
+
+.views { display: flex; flex-direction: column; gap: 3px; }
+.view-btn {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 9px 12px; border-radius: 10px;
+  font-size: 13.5px; font-weight: 600; color: var(--text-2);
+  transition: background-color .18s ease, color .18s ease;
+  text-align: left;
+}
+.view-btn:hover { background: var(--surface); color: var(--text); }
+.view-btn.active {
+  background: var(--surface); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border), var(--shadow-sm);
+}
+.view-btn .n {
+  font-size: 11px; font-weight: 700; color: var(--text-3);
+  background: var(--surface-2); border-radius: 999px; padding: 2px 8px;
+  min-width: 24px; text-align: center;
+  transition: color .18s ease, background-color .18s ease;
+}
+.view-btn.active .n { color: var(--accent); background: var(--accent-soft); }
+.view-btn.alert .n { color: var(--danger); background: var(--danger-soft); }
+.view-btn.alert.active .n { color: var(--danger); background: var(--danger-soft); }
+
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.tag-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 12px; font-weight: 600; color: var(--text-2);
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 999px; padding: 4px 10px;
+  transition: all .18s ease;
+}
+.tag-chip .n { font-size: 10.5px; color: var(--text-3); font-weight: 700; }
+.tag-chip:hover { border-color: var(--border-strong); color: var(--text); transform: translateY(-1px); }
+.tag-chip.active {
+  background: var(--accent-soft); border-color: var(--accent);
+  color: var(--accent);
+}
+.tag-chip.active .n { color: var(--accent); }
+
+/* stats card */
+.stats {
+  display: flex; align-items: center; gap: 16px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 16px; padding: 16px;
+  transition: background-color .4s ease, border-color .4s ease;
+}
+.ring-wrap { position: relative; width: 92px; height: 92px; flex: none; }
+.ring { width: 92px; height: 92px; }
+.ring circle { fill: none; stroke-width: 8; }
+.ring-track { stroke: var(--surface-3); }
+.ring-fill {
+  stroke: var(--accent); stroke-linecap: round;
+  transform: rotate(-90deg); transform-origin: 50% 50%;
+  transition: stroke-dashoffset .7s cubic-bezier(.22, 1, .36, 1);
+}
+.ring-label {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-display);
+  font-size: 21px; font-weight: 600; letter-spacing: -.02em;
+}
+.ring-label i { font-style: normal; font-size: 12px; color: var(--text-3); margin-left: 1px; align-self: center; }
+.stats-text { min-width: 0; }
+.stats-line { margin: 0; font-size: 14px; font-weight: 700; }
+.stats-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--text-2); display: flex; align-items: center; gap: 6px; }
+.warn-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.warn-dot.over { background: var(--danger); }
+.warn-dot.today { background: var(--warn); }
+
+.rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 12px; padding-top: 8px; }
+.theme-btn { justify-content: flex-start; gap: 9px; }
+.rail-keys { margin: 0; font-size: 11.5px; color: var(--text-3); line-height: 2; }
+
+/* ============================================================
+   main column
+   ============================================================ */
+.main { min-width: 0; }
+.main-inner {
+  width: 100%; max-width: 780px;
+  margin: 0 auto; padding: 42px 32px 90px;
+}
+
+/* ---------- composer ---------- */
+.composer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 10px 10px 10px 18px;
+  box-shadow: var(--shadow-sm);
+  transition: border-color .2s ease, box-shadow .2s ease, background-color .4s ease;
+}
+.composer:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: 0 0 0 3px var(--accent-ring), var(--shadow-sm);
+}
+.composer-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.composer-input {
+  flex: 1; min-width: 170px;
+  background: transparent; border: 0; outline: none;
+  font-size: 15.5px; font-weight: 500; color: var(--text);
+  padding: 9px 0;
+}
+.composer-input::placeholder { color: var(--text-3); font-weight: 500; }
+
+.select, .date-input {
+  appearance: none; -webkit-appearance: none;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+  font-size: 13px; font-weight: 600; color: var(--text-2);
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease, background-color .18s ease;
+}
+.select:hover, .date-input:hover { border-color: var(--border-strong); color: var(--text); }
+.select {
+  padding-right: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a7f6f' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 10px center;
+}
+.date-wrap { position: relative; display: inline-flex; align-items: center; }
+.date-wrap > svg {
+  position: absolute; left: 11px; pointer-events: none;
+  width: 14px; height: 14px; color: var(--text-3);
+}
+.date-wrap .date-input { padding-left: 33px; }
+input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; opacity: .7; }
+input[type="date"]::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+
+.composer-hint { margin: 10px 4px 0; font-size: 12px; color: var(--text-3); }
+.composer-hint code {
+  font-family: var(--font-ui); font-weight: 700; font-size: 11.5px;
+  color: var(--accent); background: var(--accent-soft);
+  border-radius: 5px; padding: 1px 5px;
+}
+
+/* ---------- buttons ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  border-radius: 10px; font-weight: 700; font-size: 13.5px;
+  padding: 9px 16px;
+  transition: filter .15s ease, transform .1s ease, background-color .18s ease, color .18s ease, box-shadow .18s ease;
+  user-select: none;
+}
+.btn:active { transform: scale(.965); }
+.btn-primary { background: var(--accent); color: var(--accent-ink); box-shadow: 0 4px 14px var(--accent-ring); }
+.btn-primary:hover { filter: brightness(1.09); }
+.btn-primary:disabled { opacity: .4; cursor: default; filter: none; box-shadow: none; }
+.btn-primary:disabled:active { transform: none; }
+.btn-ghost { color: var(--text-2); border: 1px solid var(--border); background: var(--surface); }
+.btn-ghost:hover { color: var(--text); border-color: var(--border-strong); background: var(--surface-2); }
+.btn-sm { padding: 7px 12px; font-size: 12.5px; border-radius: 9px; }
+.btn .n { font-size: 10.5px; font-weight: 800; opacity: .65; }
+
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 31px; height: 31px; border-radius: 9px;
+  color: var(--text-3);
+  transition: background-color .15s ease, color .15s ease, transform .1s ease;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn:active { transform: scale(.92); }
+.icon-btn.danger:hover { background: var(--danger-soft); color: var(--danger); }
+.icon-btn svg { width: 15.5px; height: 15.5px; }
+
+/* ---------- toolbar ---------- */
+.toolbar {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap;
+  margin: 26px 0 16px;
+}
+.seg {
+  display: inline-flex; gap: 2px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; padding: 3px;
+  transition: background-color .4s ease, border-color .4s ease;
+}
+.seg button {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 9px;
+  font-size: 13px; font-weight: 600; color: var(--text-2);
+  transition: background-color .18s ease, color .18s ease, box-shadow .18s ease;
+  white-space: nowrap;
+}
+.seg button:hover { color: var(--text); }
+.seg button.active {
+  background: var(--surface-2); color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border), 0 1px 3px rgba(0,0,0,.18);
+}
+.seg .n { font-size: 10.5px; font-weight: 800; color: var(--text-3); }
+.seg button.active .n { color: var(--accent); }
+
+.toolbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.search {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 11px; padding: 0 12px; height: 38px;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.search:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: 0 0 0 3px var(--accent-ring); }
+.search svg { width: 14px; height: 14px; color: var(--text-3); flex: none; }
+.search input {
+  background: transparent; border: 0; outline: none;
+  font-size: 13px; font-weight: 500; width: 165px; color: var(--text);
+}
+.search input::placeholder { color: var(--text-3); }
+.search input::-webkit-search-cancel-button { cursor: pointer; }
+
+/* ============================================================
+   task list
+   ============================================================ */
+.list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 8px;
+  position: relative;
+}
+
+.item {
+  position: relative;
+  display: flex; align-items: flex-start; gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 13px 14px;
+  cursor: grab;
+  transition: border-color .18s ease, background-color .3s ease, box-shadow .18s ease, opacity .2s ease;
+}
+.item:hover { border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
+.item:active { cursor: grabbing; }
+.item.dragging { opacity: .4; }
+.item.done { background: color-mix(in srgb, var(--surface) 60%, var(--bg)); }
+
+.item.drop-before::before,
+.item.drop-after::after {
+  content: "";
+  position: absolute; left: 6px; right: 6px; height: 2.5px;
+  border-radius: 3px; background: var(--accent);
+  box-shadow: 0 0 10px var(--accent-ring);
+  z-index: 2;
+}
+.item.drop-before::before { top: -6px; }
+.item.drop-after::after { bottom: -6px; }
+
+/* checkbox */
+.check {
+  flex: none; width: 22px; height: 22px; margin-top: 1px;
+  border-radius: 7px;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--accent-ink);
+  transition: background-color .18s ease, border-color .18s ease, transform .12s ease;
+}
+.check:hover { border-color: var(--accent); transform: scale(1.08); }
+.check:active { transform: scale(.94); }
+.check svg { width: 13px; height: 13px; }
+.check-path {
+  stroke-dasharray: 28; stroke-dashoffset: 28;
+  transition: stroke-dashoffset .28s cubic-bezier(.22, 1, .36, 1) .04s;
+}
+.check.done { background: var(--accent); border-color: var(--accent); }
+.check.done .check-path { stroke-dashoffset: 0; }
+
+.item-body { flex: 1; min-width: 0; }
+.item-main { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.item-text {
+  font-size: 15px; font-weight: 550; overflow-wrap: anywhere;
+  transition: color .25s ease;
+}
+.item-text.done { color: var(--text-3); text-decoration: line-through; text-decoration-thickness: 1.5px; text-decoration-color: color-mix(in srgb, var(--text-3) 60%, transparent); }
+
+.chips { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+/* priority badge */
+[data-p="low"]  { --pc: var(--p-low); }
+[data-p="med"]  { --pc: var(--p-med); }
+[data-p="high"] { --pc: var(--p-high); }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--pc);
+  background: color-mix(in srgb, var(--pc) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--pc) 26%, transparent);
+  border-radius: 999px; padding: 2.5px 8px;
+  transition: transform .12s ease, filter .15s ease;
+}
+.badge:hover { transform: translateY(-1px); filter: brightness(1.12); }
+.badge:active { transform: scale(.94); }
+.badge .dot { width: 5.5px; height: 5.5px; border-radius: 50%; background: var(--pc); }
+
+/* due chip */
+.due {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 700;
+  color: var(--text-2);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 2.5px 9px;
+  white-space: nowrap;
+}
+.due.today { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
+.due.over  { color: var(--danger); background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
+.due.past  { color: var(--text-3); }
+
+/* edit row */
+.edit-row { display: flex; flex-direction: column; gap: 9px; }
+.edit-input {
+  width: 100%;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  border-radius: 10px; padding: 9px 12px;
+  font-size: 14.5px; font-weight: 550; color: var(--text); outline: none;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.edit-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.edit-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.seg-sm { padding: 2.5px; border-radius: 10px; }
+.seg-sm button { padding: 5px 10px; font-size: 11.5px; border-radius: 7px; }
+.seg-sm button.active { color: var(--pc); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--pc) 35%, transparent); background: color-mix(in srgb, var(--pc) 10%, var(--surface-2)); }
+.date-sm { padding: 6px 10px; font-size: 12.5px; }
+
+.item-actions {
+  display: flex; gap: 4px; flex: none;
+  opacity: 0; transform: translateX(4px);
+  transition: opacity .18s ease, transform .18s ease;
+}
+.item:hover .item-actions,
+.item:focus-within .item-actions { opacity: 1; transform: none; }
+
+/* list transitions */
+.item-enter-active, .item-leave-active, .item-move {
+  transition: all .32s cubic-bezier(.22, 1, .36, 1);
+}
+.item-enter-from { opacity: 0; transform: translateY(-9px) scale(.98); }
+.item-leave-to   { opacity: 0; transform: translateX(16px) scale(.97); }
+.item-leave-active { position: absolute; z-index: 1; left: 0; right: 0; }
+
+.list-foot {
+  display: flex; align-items: center; gap: 10px;
+  margin: 18px 4px 0; font-size: 12px; color: var(--text-3);
+}
+.dot-sep { opacity: .5; }
+
+/* ---------- empty states ---------- */
+.empty {
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+  padding: 72px 20px 60px;
+}
+.empty-art {
+  width: 84px; height: 84px; border-radius: 50%;
+  border: 2px dashed var(--border-strong);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-3);
+  margin-bottom: 22px;
+  animation: floaty 4.5s ease-in-out infinite;
+}
+.empty-art svg { width: 34px; height: 34px; }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
+.empty-title {
+  margin: 0; font-family: var(--font-display);
+  font-size: 24px; font-weight: 600; letter-spacing: -.01em;
+}
+.empty-sub { margin: 8px 0 18px; font-size: 13.5px; color: var(--text-2); max-width: 340px; }
+
+/* ============================================================
+   toasts
+   ============================================================ */
+.toasts {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  z-index: 60; pointer-events: none;
+}
+.toast {
+  pointer-events: auto;
+  display: flex; align-items: center; gap: 12px;
+  background: var(--surface-2); border: 1px solid var(--border-strong);
+  border-radius: 12px; padding: 10px 12px 10px 16px;
+  box-shadow: var(--shadow);
+  font-size: 13px; font-weight: 600;
+  max-width: min(92vw, 480px);
+}
+.toast-msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-undo {
+  font-size: 12.5px; font-weight: 800; color: var(--accent);
+  padding: 4px 8px; border-radius: 7px; flex: none;
+  transition: background-color .15s ease;
+}
+.toast-undo:hover { background: var(--accent-soft); }
+.toast-x {
+  flex: none; width: 24px; height: 24px; border-radius: 7px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--text-3); font-size: 15px; line-height: 1;
+  transition: background-color .15s ease, color .15s ease;
+}
+.toast-x:hover { background: var(--surface-3); color: var(--text); }
+.toast-enter-active, .toast-leave-active, .toast-move { transition: all .3s cubic-bezier(.22, 1, .36, 1); }
+.toast-enter-from { opacity: 0; transform: translateY(16px) scale(.95); }
+.toast-leave-to   { opacity: 0; transform: translateY(10px) scale(.95); }
+.toast-leave-active { position: absolute; bottom: 0; }
+
+/* confetti */
+.confetti { position: fixed; inset: 0; pointer-events: none; z-index: 80; }
+
+/* ============================================================
+   responsive
+   ============================================================ */
+@media (max-width: 960px) {
+  .shell { grid-template-columns: 1fr; }
+  .rail {
+    position: static; height: auto; overflow: visible;
+    flex-direction: row; flex-wrap: wrap; align-items: center;
+    gap: 14px 22px; padding: 18px 20px;
+    border-right: 0; border-bottom: 1px solid var(--border);
+  }
+  .rail-top { flex-direction: row; align-items: center; gap: 16px; }
+  .brand-tag { display: none; }
+  .date-card { flex-direction: row; align-items: baseline; gap: 8px; }
+  .date-day { font-size: 34px; margin: 0; }
+  .views { flex-direction: row; flex-wrap: wrap; }
+  .rail-section.tags-section { flex: 1 1 100%; }
+  .stats { flex: 1 1 100%; }
+  .rail-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; }
+  .rail-keys { display: none; }
+  .main-inner { padding: 28px 20px 80px; }
+}
+@media (max-width: 620px) {
+  .toolbar { flex-direction: column; align-items: stretch; }
+  .toolbar-right { justify-content: space-between; }
+  .search { flex: 1; }
+  .search input { width: 100%; }
+  .composer-row { gap: 8px; }
+  .composer { padding: 10px; }
+  .item-actions { opacity: 1; transform: none; } /* touch devices: always visible */
+}
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+}
+</style>
+</head>
+<body>
+<div id="app" v-cloak>
+  <canvas ref="confettiCanvas" class="confetti" aria-hidden="true"></canvas>
+
+  <div class="shell">
+    <!-- ================= left rail ================= -->
+    <aside class="rail">
+      <div class="rail-top">
+        <div class="brand">
+          <h1 class="brand-name">ember<span class="brand-dot">.</span></h1>
+          <p class="brand-tag">A warmer way to get things done.</p>
+        </div>
+        <div class="date-card">
+          <span class="date-week">{{ weekday }}</span>
+          <span class="date-day">{{ dayNum }}</span>
+          <span class="date-month">{{ monthYear }}</span>
+        </div>
+      </div>
+
+      <nav class="views" aria-label="Views">
+        <button v-for="v in viewOptions" :key="v.key"
+                class="view-btn"
+                :class="{ active: view === v.key, alert: v.key === 'overdue' && v.count > 0 }"
+                :aria-current="view === v.key ? 'page' : null"
+                @click="view = v.key">
+          <span>{{ v.label }}</span>
+          <span class="n">{{ v.count }}</span>
+        </button>
+      </nav>
+
+      <section class="rail-section tags-section" v-if="allTags.length">
+        <h2 class="rail-h">
+          Tags
+          <button v-if="activeTag" class="link-reset" @click="activeTag = null">clear</button>
+        </h2>
+        <div class="tags">
+          <button v-for="t in allTags" :key="t.name"
+                  class="tag-chip"
+                  :class="{ active: activeTag === t.name }"
+                  :aria-pressed="activeTag === t.name"
+                  @click="toggleTagFilter(t.name)">
+            #{{ t.name }} <span class="n">{{ t.count }}</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="stats" aria-label="Progress">
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="ring-track" cx="50" cy="50" r="42"></circle>
+            <circle class="ring-fill" cx="50" cy="50" r="42"
+                    :stroke-dasharray="RING" :stroke-dashoffset="ringOffset"></circle>
+          </svg>
+          <span class="ring-label">{{ pct }}<i>%</i></span>
+        </div>
+        <div class="stats-text">
+          <p class="stats-line">{{ counts.done }} of {{ counts.total }} done</p>
+          <p class="stats-sub" v-if="counts.overdue">
+            <span class="warn-dot over"></span>{{ counts.overdue }} overdue
+          </p>
+          <p class="stats-sub" v-else-if="counts.todayCount">
+            <span class="warn-dot today"></span>{{ counts.todayCount }} due today
+          </p>
+          <p class="stats-sub" v-else-if="counts.total && !counts.active">All caught up &#10022;</p>
+          <p class="stats-sub" v-else-if="counts.total">{{ counts.active }} to go</p>
+          <p class="stats-sub" v-else>Nothing yet — add a task</p>
+        </div>
+      </section>
+
+      <div class="rail-foot">
+        <button class="btn btn-ghost btn-sm theme-btn" @click="toggleTheme"
+                :aria-label="theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'">
+          <svg v-if="theme === 'dark'" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></svg>
+          <svg v-else width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8z"/></svg>
+          {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+        </button>
+        <p class="rail-keys"><kbd>dbl-click</kbd> edit &nbsp;&middot;&nbsp; <kbd>drag</kbd> reorder</p>
+      </div>
+    </aside>
+
+    <!-- ================= main ================= -->
+    <main class="main">
+      <div class="main-inner">
+
+        <!-- composer -->
+        <form class="composer" @submit.prevent="addTodo">
+          <div class="composer-row">
+            <input ref="composerInput" class="composer-input" v-model="draft.text"
+                   placeholder="What needs doing?" aria-label="New task" autocomplete="off" maxlength="240">
+            <select class="select" v-model="draft.priority" aria-label="Priority">
+              <option value="low">Low</option>
+              <option value="med">Medium</option>
+              <option value="high">High</option>
+            </select>
+            <label class="date-wrap" :title="draft.due ? 'Due ' + draft.due : 'Set a due date'">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M8 2.5v4M16 2.5v4M3 10h18"/></svg>
+              <input type="date" class="date-input" v-model="draft.due" aria-label="Due date">
+            </label>
+            <button class="btn btn-primary" type="submit" :disabled="!canAdd">Add task</button>
+          </div>
+        </form>
+        <p class="composer-hint"><kbd>/</kbd> jump here &nbsp;&middot;&nbsp; <kbd>Enter</kbd> add &nbsp;&middot;&nbsp; type <code>#tag</code> to tag a task</p>
+
+        <!-- toolbar -->
+        <div class="toolbar">
+          <div class="seg" role="tablist" aria-label="Status filter">
+            <button role="tab" :aria-selected="status === 'all'" :class="{ active: status === 'all' }" @click="status = 'all'">All <span class="n">{{ counts.total }}</span></button>
+            <button role="tab" :aria-selected="status === 'active'" :class="{ active: status === 'active' }" @click="status = 'active'">Active <span class="n">{{ counts.active }}</span></button>
+            <button role="tab" :aria-selected="status === 'done'" :class="{ active: status === 'done' }" @click="status = 'done'">Done <span class="n">{{ counts.done }}</span></button>
+          </div>
+          <div class="toolbar-right">
+            <label class="search">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+              <input v-model="query" type="search" placeholder="Search tasks" aria-label="Search tasks">
+            </label>
+            <button v-if="counts.active > 0" class="icon-btn" style="width:38px;height:38px;border:1px solid var(--border);background:var(--surface)"
+                    @click="markAll" title="Mark all done" aria-label="Mark all done">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+            </button>
+            <button v-if="counts.done > 0" class="btn btn-ghost btn-sm" @click="clearCompleted">
+              Clear done <span class="n">{{ counts.done }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- list -->
+        <TransitionGroup name="item" tag="ul" class="list" v-if="visible.length"
+                         @dragleave="onListLeave">
+          <li v-for="t in visible" :key="t.id"
+              class="item"
+              :class="{
+                dragging: dragId === t.id,
+                done: t.done,
+                'drop-before': isDropEdge(t, true),
+                'drop-after': isDropEdge(t, false)
+              }"
+              :draggable="editingId !== t.id"
+              title="Drag to reorder"
+              @dragstart="onDragStart($event, t)"
+              @dragend="onDragEnd"
+              @dragover="onDragOver($event, t)"
+              @drop="onDrop($event, t)">
+
+            <button class="check" :class="{ done: t.done }" role="checkbox"
+                    :aria-checked="t.done ? 'true' : 'false'"
+                    :aria-label="(t.done ? 'Mark as not done: ' : 'Mark as done: ') + t.text"
+                    @click="toggle(t.id)">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path class="check-path" d="M4.5 12.5l4.8 4.8L19.5 7" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+
+            <div class="item-body">
+              <!-- display mode -->
+              <div class="item-main" v-if="editingId !== t.id">
+                <span class="item-text" :class="{ done: t.done }" @dblclick="startEdit(t)" title="Double-click to edit">{{ t.text }}</span>
+                <span class="chips">
+                  <button class="badge" :data-p="t.priority" @click="cyclePriority(t.id)"
+                          :title="'Priority: ' + pLabel(t.priority) + ' — click to change'">
+                    <span class="dot"></span>{{ pLabel(t.priority) }}
+                  </button>
+                  <span class="due" v-if="dueInfo(t)" :class="dueInfo(t).cls">{{ dueInfo(t).label }}</span>
+                  <button class="tag-chip" v-for="g in t.tags" :key="g"
+                          :class="{ active: activeTag === g }"
+                          @click="toggleTagFilter(g)" :title="'Filter by #' + g">#{{ g }}</button>
+                </span>
+              </div>
+              <!-- edit mode -->
+              <div class="edit-row" v-else>
+                <input class="edit-input" :ref="el => { editInputEl = el }" v-model="editDraft.raw"
+                       aria-label="Edit task" @keydown.enter.prevent="saveEdit" @keydown.esc="cancelEdit">
+                <div class="edit-controls">
+                  <div class="seg seg-sm" role="group" aria-label="Priority">
+                    <button type="button" v-for="p in ['low', 'med', 'high']" :key="p"
+                            :data-p="p" :class="{ active: editDraft.priority === p }"
+                            @click="editDraft.priority = p">{{ pLabel(p) }}</button>
+                  </div>
+                  <input type="date" class="date-input date-sm" v-model="editDraft.due" aria-label="Due date">
+                  <button type="button" class="btn btn-primary btn-sm" @click="saveEdit">Save</button>
+                  <button type="button" class="btn btn-ghost btn-sm" @click="cancelEdit">Cancel</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="item-actions" v-if="editingId !== t.id">
+              <button class="icon-btn" @click="startEdit(t)" title="Edit" aria-label="Edit task">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+              </button>
+              <button class="icon-btn danger" @click="removeTodo(t.id)" title="Delete" aria-label="Delete task">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/></svg>
+              </button>
+            </div>
+          </li>
+        </TransitionGroup>
+
+        <!-- empty states -->
+        <div class="empty" v-else>
+          <template v-if="todos.length === 0">
+            <div class="empty-art">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <h2 class="empty-title">All clear.</h2>
+            <p class="empty-sub">Add your first task above — it&rsquo;ll show up here, and stay put between visits.</p>
+          </template>
+          <template v-else>
+            <div class="empty-art">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.5-4.5"/></svg>
+            </div>
+            <h2 class="empty-title">Nothing matches.</h2>
+            <p class="empty-sub">No tasks fit the current view, search and filters.</p>
+            <button class="btn btn-ghost btn-sm" @click="clearFilters">Clear filters</button>
+          </template>
+        </div>
+
+        <p class="list-foot" v-if="counts.total > 0">
+          <span>{{ counts.active }} {{ counts.active === 1 ? 'task' : 'tasks' }} left</span>
+          <span class="dot-sep">&middot;</span>
+          <span>drag to reorder</span>
+          <span class="dot-sep">&middot;</span>
+          <span>double-click to edit</span>
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <!-- toasts -->
+  <div class="toasts" role="status" aria-live="polite">
+    <TransitionGroup name="toast">
+      <div class="toast" v-for="t in toasts" :key="t.id">
+        <span class="toast-msg">{{ t.message }}</span>
+        <button v-if="t.undo" class="toast-undo" @click="undoToast(t)">Undo</button>
+        <button class="toast-x" @click="dismissToast(t.id)" aria-label="Dismiss notification">&times;</button>
+      </div>
+    </TransitionGroup>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+<script>
+const { createApp, ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } = Vue;
+
+createApp({
+  setup() {
+    /* ---------------- helpers ---------------- */
+    const KEY = '***';
+    const THEME_KEY = '***';
+    const RING = 263.9; // 2 * PI * 42
+
+    const uid = () => (crypto.randomUUID
+      ? crypto.randomUUID()
+      : 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+
+    const pad = n => String(n).padStart(2, '0');
+    const isoDate = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const offsetIso = days => { const d = new Date(); d.setDate(d.getDate() + days); return isoDate(d); };
+    const trunc = (s, n = 34) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
+
+    // Parse "#hashtags" out of a raw task string.
+    const parseTags = (raw) => {
+      const tags = []; const words = [];
+      for (const tok of raw.trim().split(/\s+/)) {
+        if (tok.length > 1 && tok.startsWith('#')) {
+          const t = tok.slice(1).toLowerCase();
+          if (t && !tags.includes(t)) tags.push(t);
+        } else words.push(tok);
+      }
+      return { text: words.join(' '), tags };
+    };
+
+    const todayIso = ref(isoDate(new Date()));
+
+    /* ---------------- seed + load ---------------- */
+    const seedTodos = () => {
+      const now = Date.now();
+      const mk = (raw, priority, dueOffset, done, ageMin) => {
+        const { text, tags } = parseTags(raw);
+        return {
+          id: uid(), raw, text, tags, priority,
+          due: dueOffset === null ? null : offsetIso(dueOffset),
+          done,
+          completedAt: done ? now - ageMin * 60000 : null,
+          createdAt: now - ageMin * 60000
+        };
+      };
+      return [
+        mk('Review the quarterly report #work', 'high', 0, false, 30),
+        mk('Reply to Sam about Saturday', 'med', 0, false, 150),
+        mk('Book flights for the offsite #work #travel', 'med', -1, false, 240),
+        mk('Water the plants #home', 'low', 1, false, 500),
+        mk('30-minute evening walk', 'low', null, true, 1400)
+      ];
+    };
+
+    const load = () => {
+      try {
+        const v = JSON.parse(localStorage.getItem(KEY));
+        if (Array.isArray(v)) return v;
+      } catch (e) { /* corrupted -> reseed */ }
+      return null;
+    };
+
+    const todos = ref(load() || seedTodos());
+    watch(todos, v => {
+      try { localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { /* storage full/blocked */ }
+    }, { deep: true });
+
+    /* ---------------- composer ---------------- */
+    const draft = reactive({ text: '', priority: 'med', due: '' });
+    const composerInput = ref(null);
+    const canAdd = computed(() => draft.text.trim().length > 0);
+
+    const addTodo = () => {
+      const raw = draft.text.trim();
+      if (!raw) return;
+      const { text, tags } = parseTags(raw);
+      if (!text) return; // only hashtags -> nothing to show
+      todos.value.unshift({
+        id: uid(), raw, text, tags,
+        priority: draft.priority,
+        due: draft.due || null,
+        done: false, completedAt: null,
+        createdAt: Date.now()
+      });
+      draft.text = ''; draft.priority = 'med'; draft.due = '';
+      nextTick(() => composerInput.value && composerInput.value.focus());
+    };
+
+    /* ---------------- filters ---------------- */
+    const view = ref('all');       // all | today | overdue
+    const status = ref('all');     // all | active | done
+    const query = ref('');
+    const activeTag = ref(null);
+
+    const visible = computed(() => {
+      const q = query.value.trim().toLowerCase();
+      const today = todayIso.value;
+      return todos.value.filter(t => {
+        if (view.value === 'today' && t.due !== today) return false;
+        if (view.value === 'overdue' && !(t.due && t.due < today && !t.done)) return false;
+        if (status.value === 'active' && t.done) return false;
+        if (status.value === 'done' && !t.done) return false;
+        if (activeTag.value && !t.tags.includes(activeTag.value)) return false;
+        if (q && !(t.text.toLowerCase().includes(q) || t.tags.some(g => g.includes(q)))) return false;
+        return true;
+      });
+    });
+
+    const counts = computed(() => {
+      const total = todos.value.length;
+      const done = todos.value.filter(t => t.done).length;
+      const today = todayIso.value;
+      return {
+        total,
+        done,
+        active: total - done,
+        todayCount: todos.value.filter(t => t.due === today).length,
+        overdue: todos.value.filter(t => t.due && t.due < today && !t.done).length
+      };
+    });
+
+    const viewOptions = computed(() => [
+      { key: 'all', label: 'All tasks', count: counts.value.total },
+      { key: 'today', label: 'Today', count: counts.value.todayCount },
+      { key: 'overdue', label: 'Overdue', count: counts.value.overdue }
+    ]);
+
+    const allTags = computed(() => {
+      const m = new Map();
+      todos.value.forEach(t => t.tags.forEach(g => m.set(g, (m.get(g) || 0) + 1)));
+      return [...m.entries()]
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    });
+
+    const toggleTagFilter = g => { activeTag.value = activeTag.value === g ? null : g; };
+    const clearFilters = () => {
+      query.value = ''; activeTag.value = null; view.value = 'all'; status.value = 'all';
+    };
+
+    /* ---------------- item actions ---------------- */
+    const find = id => todos.value.find(t => t.id === id);
+    const pLabel = p => ({ low: 'Low', med: 'Med', high: 'High' }[p] || p);
+
+    const toggle = id => {
+      const t = find(id);
+      if (!t) return;
+      t.done = !t.done;
+      t.completedAt = t.done ? Date.now() : null;
+    };
+
+    const cyclePriority = id => {
+      const t = find(id);
+      if (!t) return;
+      const order = ['low', 'med', 'high'];
+      t.priority = order[(order.indexOf(t.priority) + 1) % order.length];
+    };
+
+    const removeTodo = id => {
+      const idx = todos.value.findIndex(t => t.id === id);
+      if (idx < 0) return;
+      const [item] = todos.value.splice(idx, 1);
+      pushToast(`Deleted “${trunc(item.text)}”`, () => todos.value.splice(idx, 0, item));
+    };
+
+    const clearCompleted = () => {
+      const removed = [];
+      todos.value.forEach((t, i) => { if (t.done) removed.push({ t, i }); });
+      if (!removed.length) return;
+      todos.value = todos.value.filter(t => !t.done);
+      pushToast(`Cleared ${removed.length} completed ${removed.length === 1 ? 'task' : 'tasks'}`, () => {
+        removed
+          .sort((a, b) => a.i - b.i)
+          .forEach(({ t, i }) => todos.value.splice(Math.min(i, todos.value.length), 0, t));
+      });
+    };
+
+    const markAll = () => {
+      const anyActive = todos.value.some(t => !t.done);
+      todos.value.forEach(t => {
+        t.done = anyActive;
+        t.completedAt = anyActive ? Date.now() : null;
+      });
+    };
+
+    /* ---------------- editing ---------------- */
+    const editingId = ref(null);
+    const editInputEl = ref(null);
+    const editDraft = reactive({ raw: '', priority: 'med', due: '' });
+
+    const startEdit = t => {
+      editingId.value = t.id;
+      editDraft.raw = t.raw;
+      editDraft.priority = t.priority;
+      editDraft.due = t.due || '';
+      nextTick(() => {
+        if (editInputEl.value) {
+          editInputEl.value.focus();
+          const len = editInputEl.value.value.length;
+          editInputEl.value.setSelectionRange(len, len);
+        }
+      });
+    };
+
+    const saveEdit = () => {
+      const t = find(editingId.value);
+      const raw = editDraft.raw.trim();
+      if (!t) return;
+      if (!raw) { cancelEdit(); return; }
+      const { text, tags } = parseTags(raw);
+      if (!text) { cancelEdit(); return; }
+      t.raw = raw; t.text = text; t.tags = tags;
+      t.priority = editDraft.priority;
+      t.due = editDraft.due || null;
+      editingId.value = null;
+    };
+
+    const cancelEdit = () => { editingId.value = null; };
+
+    /* ---------------- due labels ---------------- */
+    const fmtDue = s => {
+      try { return new Date(s + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); }
+      catch (e) { return s; }
+    };
+    const dueInfo = t => {
+      if (!t.due) return null;
+      const today = todayIso.value;
+      if (t.done) return { label: fmtDue(t.due), cls: 'past' };
+      if (t.due < today) return { label: 'Overdue', cls: 'over' };
+      if (t.due === today) return { label: 'Today', cls: 'today' };
+      if (t.due === offsetIso(1)) return { label: 'Tomorrow', cls: 'soon' };
+      return { label: fmtDue(t.due), cls: 'future' };
+    };
+
+    /* ---------------- toasts ---------------- */
+    const toasts = ref([]);
+    const dismissToast = id => {
+      const i = toasts.value.findIndex(x => x.id === id);
+      if (i > -1) {
+        clearTimeout(toasts.value[i]._timer);
+        toasts.value.splice(i, 1);
+      }
+    };
+    const pushToast = (message, undo) => {
+      const id = uid();
+      const t = reactive({ id, message, undo: undo || null });
+      toasts.value.push(t);
+      t._timer = setTimeout(() => dismissToast(id), 6000);
+    };
+    const undoToast = t => { if (t.undo) t.undo(); dismissToast(t.id); };
+
+    /* ---------------- drag & drop reorder ---------------- */
+    const dragId = ref(null);
+    const dropTarget = ref(null); // { id, before }
+
+    const onDragStart = (e, t) => {
+      if (editingId.value === t.id) { e.preventDefault(); return; }
+      dragId.value = t.id;
+      e.dataTransfer.setData('text/plain', t.id);
+      e.dataTransfer.effectAllowed = 'move';
+    };
+
+    const onDragOver = (e, t) => {
+      if (!dragId.value || dragId.value === t.id) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      const r = e.currentTarget.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2;
+      const cur = dropTarget.value;
+      if (!cur || cur.id !== t.id || cur.before !== before) dropTarget.value = { id: t.id, before };
+    };
+
+    const onDrop = (e, t) => {
+      e.preventDefault();
+      const srcId = dragId.value;
+      const before = dropTarget.value ? dropTarget.value.before : false;
+      cleanupDrag();
+      if (!srcId || srcId === t.id) return;
+      const arr = todos.value;
+      const from = arr.findIndex(x => x.id === srcId);
+      if (from < 0) return;
+      const [item] = arr.splice(from, 1);
+      let to = arr.findIndex(x => x.id === t.id);
+      if (to < 0) return;
+      arr.splice(to + (before ? 0 : 1), 0, item);
+    };
+
+    const onDragEnd = () => cleanupDrag();
+    const onListLeave = e => {
+      if (!e.currentTarget.contains(e.relatedTarget)) dropTarget.value = null;
+    };
+    const cleanupDrag = () => { dragId.value = null; dropTarget.value = null; };
+    const isDropEdge = (t, before) => {
+      const d = dropTarget.value;
+      return !!(d && dragId.value && dragId.value !== t.id && d.id === t.id && d.before === before);
+    };
+
+    /* ---------------- theme ---------------- */
+    const theme = ref('dark');
+    try { theme.value = localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'; } catch (e) {}
+    watch(theme, v => {
+      document.documentElement.dataset.theme = v;
+      try { localStorage.setItem(THEME_KEY, v); } catch (e) {}
+    }, { immediate: true });
+    const toggleTheme = () => { theme.value = theme.value === 'dark' ? 'light' : 'dark'; };
+
+    /* ---------------- header date ---------------- */
+    const nowD = new Date();
+    const weekday = nowD.toLocaleDateString('en-US', { weekday: 'long' });
+    const dayNum = nowD.getDate();
+    const monthYear = nowD.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+    /* ---------------- progress ring ---------------- */
+    const pct = computed(() => counts.value.total ? Math.round(counts.value.done / counts.value.total * 100) : 0);
+    const ringOffset = computed(() => +(RING * (1 - pct.value / 100)).toFixed(2));
+
+    /* ---------------- confetti ---------------- */
+    const confettiCanvas = ref(null);
+    const fireConfetti = () => {
+      const c = confettiCanvas.value;
+      if (!c) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const ctx = c.getContext('2d');
+      const W = c.width = window.innerWidth;
+      const H = c.height = window.innerHeight;
+      const colors = ['#ff6b35', '#ffb26b', '#7dc98f', '#f5a524', '#f2ece2'];
+      const parts = [];
+      for (let i = 0; i < 160; i++) {
+        parts.push({
+          x: W / 2 + (Math.random() - 0.5) * W * 0.55,
+          y: H * 0.32 + (Math.random() - 0.5) * 70,
+          vx: (Math.random() - 0.5) * 11,
+          vy: -(4 + Math.random() * 11),
+          g: 0.32 + Math.random() * 0.08,
+          s: 3.5 + Math.random() * 5.5,
+          r: Math.random() * Math.PI,
+          vr: (Math.random() - 0.5) * 0.28,
+          col: colors[i % colors.length],
+          shape: Math.random() < 0.5,
+          life: 1
+        });
+      }
+      const t0 = performance.now();
+      (function frame(now) {
+        ctx.clearRect(0, 0, W, H);
+        let alive = false;
+        for (const p of parts) {
+          p.vy += p.g; p.x += p.vx; p.y += p.vy; p.r += p.vr; p.life -= 0.0075;
+          if (p.life <= 0 || p.y > H + 30) continue;
+          alive = true;
+          ctx.globalAlpha = Math.max(p.life, 0);
+          ctx.fillStyle = p.col;
+          if (p.shape) {
+            ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r);
+            ctx.fillRect(-p.s / 2, -p.s / 2, p.s, p.s * 0.62);
+            ctx.restore();
+          } else {
+            ctx.beginPath(); ctx.arc(p.x, p.y, p.s * 0.42, 0, 7); ctx.fill();
+          }
+        }
+        ctx.globalAlpha = 1;
+        if (alive && now - t0 < 4200) requestAnimationFrame(frame);
+        else ctx.clearRect(0, 0, W, H);
+      })(t0);
+    };
+
+    let prevActive = counts.value.active;
+    watch(() => counts.value.active, nv => {
+      if (prevActive > 0 && nv === 0 && todos.value.length > 0) fireConfetti();
+      prevActive = nv;
+    });
+
+    /* ---------------- keyboard ---------------- */
+    const onKey = e => {
+      const el = e.target;
+      const tag = (el && el.tagName || '').toLowerCase();
+      const typing = tag === 'input' || tag === 'textarea' || tag === 'select' || (el && el.isContentEditable);
+      if (e.key === '/' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        composerInput.value && composerInput.value.focus();
+      } else if (e.key === 'Escape') {
+        if (editingId.value) cancelEdit();
+        else if (query.value) query.value = '';
+        else if (draft.text) draft.text = '';
+        else if (el && el.blur) el.blur();
+      }
+    };
+    onMounted(() => window.addEventListener('keydown', onKey));
+    onUnmounted(() => window.removeEventListener('keydown', onKey));
+
+    /* ---------------- expose ---------------- */
+    return {
+      // state
+      todos, draft, canAdd, view, status, query, activeTag,
+      editingId, editDraft, dragId, toasts, theme,
+      weekday, dayNum, monthYear,
+      // computed
+      visible, counts, viewOptions, allTags, pct, ringOffset, RING,
+      // actions
+      addTodo, toggle, cyclePriority, removeTodo, clearCompleted, markAll,
+      startEdit, saveEdit, cancelEdit, toggleTagFilter, clearFilters,
+      onDragStart, onDragOver, onDrop, onDragEnd, onListLeave, isDropEdge,
+      pushToast, undoToast, dismissToast, toggleTheme, dueInfo, pLabel,
+      composerInput
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
