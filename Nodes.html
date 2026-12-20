@@ -2758,7 +2758,8 @@ function pushLegs(out,legs,size,colour){
 
 // --- Characters ---
 // Grids face +Z and stand on Y = 0. `voxel` is the size of one voxel in figure units. Pivots are the
-// joints each bone turns about.
+// joints each bone turns about. `seat` is the slump of a spent character: how far its body drops, where
+// its legs stick out in front, how thick they are and how its arms hang.
 // The Claude Code crab, square for square as the terminal draws it: a 12 by 8 body, two eyes, two
 // claws and four legs.
 function buildCrab(){
@@ -2775,64 +2776,83 @@ function buildCrab(){
  }
  return {
   mesh:voxelMesh(out),voxel:.104,height:10,centre:0,stride:2.6,
+  seat:{drop:2,front:3,thickness:1,arms:[-.6,-.6]},
   pivots:{torso:[0,2,0],armLeft:[-6,5,0],armRight:[6,5,0],legs,eyes:[0,7,3],extra:[0,0,0]}
  }
 }
-// The OpenAI blossom (Simple Icons 13.21.0), sampled onto a grid. It turns around a fixed face.
-const OPENAI_BLOSSOM='M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z'
-const BLOSSOM_SIZE=29
-function sampleBlossom(){
- const detail=8,canvas=document.createElement('canvas')
- canvas.width=canvas.height=BLOSSOM_SIZE*detail
- const ctx=canvas.getContext('2d',{willReadFrequently:true})
- ctx.scale(canvas.width/24,canvas.width/24)
- ctx.fill(new Path2D(OPENAI_BLOSSOM))
- const {data}=ctx.getImageData(0,0,canvas.width,canvas.width)
- const filled=[]
- for(let row=0;row<BLOSSOM_SIZE;row++){
-  for(let col=0;col<BLOSSOM_SIZE;col++){
-   let cover=0
-   for(let i=0;i<detail*detail;i++){
-    const x=col*detail+i%detail,y=row*detail+Math.floor(i/detail)
-    cover+=data[4*(y*canvas.width+x)+3]
-   }
-   if(cover>255*detail*detail*.5){
-    filled.push([col,BLOSSOM_SIZE-1-row])
-   }
-  }
- }
- return filled
-}
-function buildBlossom(){
- const ivory=hexColour('#f4fffa'),teal=hexColour('#10a37f'),ink=hexColour('#06251f'),out=[]
- const half=(BLOSSOM_SIZE-1)/2,ground=4,middle=ground+BLOSSOM_SIZE/2
- const petals=voxelGrid()
- for(const [col,row] of sampleBlossom()){
-  for(let z=-3;z<3;z++){
-   const colour=z===2||z===-3?ivory:teal
-   petals.set(col-half,row+ground,z,colour,{bone:BONES.extra})
-  }
- }
- petals.emit(out)
- const face=voxelGrid()
- for(let x=-4;x<=4;x++){
-  for(let y=-4;y<=4;y++){
-   if(Math.hypot(x,y)<4.4){
-    const low=middle-.5+y
-    face.fill([x,low,-2],[x+1,low+1,1],ink,{bone:BONES.torso})
+// The ChatGPT robot: a cloud for a head with a terminal screen set into it, on a small round body
+// with the same prompt on its chest. The chevron blinks and the cursor flashes.
+function buildCloudRobot(){
+ const light=hexColour('#6f9cff'),blue=hexColour('#3a5fee'),rim=hexColour('#070b1e')
+ const screen=hexColour('#1c2658'),cyan=hexColour('#8ff4ff'),white=[1,1,1],out=[],torso={bone:BONES.torso}
+ const head=voxelGrid()
+ // Each puff is its centre and radius. The grid depth cuts them flat at the front and back.
+ const puffs=[
+  [-5,26,5.6],[4.5,26.5,6],[0,24,7],[-10,21.5,5.2],[10,21.5,5.2],[-8.5,16.5,5],[8.5,16.5,5],
+  [-3,16,5.5],[3,16,5.5]
+ ]
+ for(let x=-16;x<16;x++){
+  for(let y=11;y<33;y++){
+   for(let z=-6;z<6;z++){
+    const inside=puffs.some(([px,py,r])=>Math.hypot(x+.5-px,y+.5-py,(z+.5)*.95)<r)
+    if(inside){
+     const height=Math.max(0,Math.min(1,(y-12)/14))
+     head.set(x,y,z,blue.map((v,i)=>v+(light[i]-v)*height),torso)
+    }
    }
   }
  }
- face.emit(out)
- pushLimb(out,[-18,14,-2],[-14,18,2],teal,BONES.armLeft)
- pushLimb(out,[15,14,-2],[19,18,2],teal,BONES.armRight)
- const legs=pushLegs(out,[[-7,-2],[5,-2]],[3,5,3],teal)
- for(const x of [-1.2,2.2]){
-  pushBox(out,[x,middle,1.1],[.75,1.7,.3],hexColour('#b9ffe6'),{bone:BONES.eyes,glow:.9})
+ // The screen: a rounded dark panel in a black rim, standing proud of the cloud.
+ function panel(halfWidth,bottom,top,back,front,colour){
+  for(const [row,inset] of [[0,3],[1,1],[2,1],[3,0]]){
+   head.fill([inset-halfWidth,bottom+row,back],[halfWidth-inset,top-row,front],colour,torso)
+  }
  }
+ panel(10,14,26,3,7,rim)
+ panel(9,15,25,6,7,screen)
+ head.emit(out)
+ const chevron=voxelGrid()
+ for(const [x,y] of [[-6,22],[-5,21],[-4,20],[-5,19],[-6,18]]){
+  chevron.fill([x,y,7],[x+2,y+1,8],cyan,{bone:BONES.eyes,glow:.9})
+ }
+ chevron.emit(out)
+ const cursor=voxelGrid()
+ cursor.fill([1,18,7],[6,19,8],cyan,{bone:BONES.extra,glow:.9})
+ cursor.emit(out)
+ const body=voxelGrid()
+ for(let x=-6;x<6;x++){
+  for(let y=3;y<13;y++){
+   for(let z=-4;z<4;z++){
+    if(Math.hypot((x+.5)/6.2,(y-7)/6.4,(z+.5)/4.6)<1){
+     body.set(x,y,z,blue,torso)
+    }
+   }
+  }
+ }
+ for(const [x,y] of [[-3,9],[-2,8],[-3,7],[0,7],[1,7],[2,7]]){
+  body.set(x,y,4,white,{bone:BONES.torso,glow:.8})
+ }
+ body.emit(out)
+ // Round arms, modelled hanging down so that raised hands stay clear of the wide head.
+ for(const [side,bone] of [[-1,BONES.armLeft],[1,BONES.armRight]]){
+  const arm=voxelGrid()
+  for(let x=4;x<14;x++){
+   for(let y=0;y<12;y++){
+    for(let z=-2;z<2;z++){
+     const along=Math.max(0,Math.min(6,(x+.5-6)*.62-(y+.5-9)*.78))
+     if(Math.hypot(x+.5-6-.62*along,y+.5-9+.78*along,z+.5)<2.1){
+      arm.set(side>0?x:-x-1,y,z,blue,{bone})
+     }
+    }
+   }
+  }
+  arm.emit(out)
+ }
+ const legs=pushLegs(out,[[-5,-2],[1,-2]],[4,4,5],blue)
  return {
-  mesh:voxelMesh(out),voxel:.054,height:ground+BLOSSOM_SIZE,centre:.5,stride:1.2,
-  pivots:{torso:[.5,ground,0],armLeft:[-14,16,0],armRight:[15,16,0],legs,eyes:[.5,middle,1],extra:[.5,middle,0]}
+  mesh:voxelMesh(out),voxel:.054,height:33,centre:0,stride:1.2,
+  seat:{drop:3,front:4,thickness:5,arms:[.05,.05]},
+  pivots:{torso:[0,4,0],armLeft:[-6,9,0],armRight:[6,9,0],legs,eyes:[-4,20.5,7],extra:[3.5,18,7]}
  }
 }
 // The Codex cloud. Its terminal prompt is the face: the chevron blinks and the cursor flashes.
@@ -2865,6 +2885,7 @@ function buildCloud(){
  const legs=pushLegs(out,[[-5,-1],[3,-1]],[2,3,2],bottom)
  return {
   mesh:voxelMesh(out),voxel:.083,height:15,centre:0,stride:1.2,
+  seat:{drop:2,front:4,thickness:2,arms:[-.8,-.8]},
   pivots:{torso:[0,3,0],armLeft:[-10,7,0],armRight:[10,7,0],legs,eyes:[-3,8.5,4],extra:[3.5,5,4]}
  }
 }
@@ -2949,6 +2970,7 @@ function buildHermes(){
  const legs=pushLegs(out,[[-5,-2],[1,-2]],[4,4,5],leather)
  return {
   mesh:voxelMesh(out),voxel:.05,height:33,centre:1.5,stride:1.4,
+  seat:{drop:4,front:4,thickness:5,arms:[-1,.6]}, // One hand props itself up on the staff.
   pivots:{
    torso:[0,4,0],armLeft:[-7,13.5,0],armRight:[7,13.5,0],legs,eyes:[0,20.4,4],extra:[0,22,0],
    staff:[13.5,13.5,.5]
@@ -2961,7 +2983,8 @@ function buildHermes(){
 const EMOTES={
  green:['......#','.....##','#...##.','##.##..','.###...','..#....'],
  grey:['.###.','##.##','...##','..##.','..#..','.....','..#..'],
- red:['##','##','##','##','..','##']
+ red:['##','##','##','##','..','##'],
+ yellow:['########.','#......##','#.#....##','#......##','########.'] // A nearly empty battery.
 }
 function buildEmote(rows){
  const out=[],pixel=.085,width=rows[0].length
@@ -2982,7 +3005,7 @@ function buildMotes(){
  }
  return voxelMesh(out)
 }
-const characters=[buildBlossom(),buildCrab(),buildCloud(),buildHermes()] // Same order as the logo picker.
+const characters=[buildCloudRobot(),buildCrab(),buildCloud(),buildHermes()] // Same order as the logo picker.
 const emotes=Object.fromEntries(Object.entries(EMOTES).map(([key,rows])=>[key,buildEmote(rows)]))
 const motesMesh=buildMotes()
 
@@ -3018,7 +3041,8 @@ const POSE_RATE=12
 // Arms: 0 is straight out and 1.5 straight up. Moves are in tenths of a figure unit.
 function restingPose(t){
  return {
-  side:0,jump:0,bob:.25*Math.sin(t*2.6),lean:0,yaw:.34*Math.sin(t*.8),squash:0,
+  side:0,jump:0,bob:.25*Math.sin(t*2.6),lean:0,pitch:0,yaw:.34*Math.sin(t*.8),squash:0,
+  isSeated:false,eyesOpen:1,
   arms:[-.35,-.35],steps:[0,0,0,0]
  }
 }
@@ -3048,13 +3072,26 @@ const acting={
    pose.yaw=0
   }
  },
- // Waiting on the user: tilts its head and looks around.
+ // Asking the user something: tilts its head and looks around.
  grey(t,pose){
   const glance=Math.floor(t*.6)%4
   pose.yaw=[0,.6,0,-.6][glance]
   pose.lean=[.14,0,-.14,0][glance]
   pose.squash=.05+.04*Math.sin(t*2.2)
   pose.arms=[-.6,-.6]
+ },
+ // Over its limit: slumped on the floor, breathing heavily. It nods off and jerks awake again.
+ yellow(t,pose,character){
+  const nod=t*.16%1
+  const sag=nod<.88?(nod/.88)**2:(1-nod)/.12
+  pose.isSeated=true
+  pose.bob=0
+  pose.yaw=.1*Math.sin(t*.4)
+  pose.pitch=.1+.2*sag
+  pose.lean=.1*sag
+  pose.squash=.09+.06*Math.sin(t*2)
+  pose.eyesOpen=.5-.3*sag
+  pose.arms=character.seat.arms.slice()
  },
  // Needs permission: jumps and waves until somebody looks.
  red(t,pose){
@@ -3071,20 +3108,18 @@ function eyelid(t){
  const isShut=beat<.1||(beat>.25&&beat<.34)
  return isShut?.12:1
 }
-// The moving part that only some characters have: the blossom's petals, the cloud's cursor and the
-// wings on Hermes' helmet.
+// The moving part that only some characters have: the flashing cursor of ChatGPT and Codex, and
+// the wings on Hermes' helmet.
 function extraMotion(node,t){
- if(node.logo===0){
-  // A sixth of a turn lands the blossom back on its own outline, so it always rests upright.
-  const isBusy=node.status.key==='orange'||node.status.key==='purple'
-  const turns=t*(isBusy?1.1:.25),step=Math.min(1,turns%1*2.2)
-  return {turn:[0,0,-(Math.floor(turns)+step*step*(3-2*step))*Math.PI/3]}
- }
+ const isSpent=node.status.key==='yellow'
  if(node.logo===3){
+  if(isSpent){
+   return {scale:[1,.6,1]}
+  }
   const beat=Math.sin(t*5)
   return {scale:[1+.09*beat,1-.05*beat,1]}
  }
- const isCursorLit=t*1.8%1<.55
+ const isCursorLit=t*(isSpent?.5:1.8)%1<.55
  return {scale:isCursorLit?UNIT:[1,.01,1]}
 }
 function moteMotion(node,t,index,headroom){
@@ -3101,16 +3136,16 @@ function moteMotion(node,t,index,headroom){
 }
 // World matrices for every bone of one agent's character and props.
 function poseAgent(node){
- const character=characters[node.logo],{pivots,voxel}=character
+ const character=characters[node.logo],{pivots,voxel,seat}=character
  // The id offset keeps agents that share a status from moving in step.
  const t=Math.floor((clock+node.id*1.37)*POSE_RATE)/POSE_RATE
  const pose=restingPose(t)
  acting[node.status.key](t,pose,character)
- if(node.hover>.5){
+ if(node.hover>.5&&!pose.isSeated){
   pose.arms[1]=1.15+.4*Math.sin(t*14)
  }
 
- const size=node.figure,step=.1/voxel
+ const size=node.figure,step=.1/voxel,drop=pose.isSeated?seat.drop:0
  const heading=Math.atan2(eye[0]-node.x,eye[2]-node.z)
  const stand=jointMatrix(REST,{
   move:[node.x,node.ground,node.z],turn:[0,heading,0],scale:[size,size,size]
@@ -3119,7 +3154,7 @@ function poseAgent(node){
   move:[.1*pose.side-voxel*character.centre,.1*pose.jump,0],turn:[0,pose.yaw,0],scale:[voxel,voxel,voxel]
  }))
  const torso=multiply(body,jointMatrix(pivots.torso,{
-  move:[0,step*pose.bob*.6,0],turn:[0,0,pose.lean],
+  move:[0,step*pose.bob*.6-drop,0],turn:[pose.pitch,0,pose.lean],
   scale:[1+pose.squash*.6,1-pose.squash,1+pose.squash*.6]
  }))
 
@@ -3135,13 +3170,16 @@ function poseAgent(node){
   const arm=bones.subarray(BONES.armRight*16,BONES.armRight*16+16)
   attach(BONES.staff,arm,pivots.staff,{turn:[0,0,-.88*pose.arms[1]]})
  }
- attach(BONES.eyes,torso,pivots.eyes,{scale:[1,eyelid(t),1]})
+ attach(BONES.eyes,torso,pivots.eyes,{scale:[1,Math.min(pose.eyesOpen,eyelid(t)),1]})
  attach(BONES.extra,torso,pivots.extra,extraMotion(node,t))
  pivots.legs.forEach((pivot,index)=>{
-  attach(BONES.legs+index,body,pivot,{move:[0,step*pose.steps[index]*.7,0]})
+  const motion=pose.isSeated
+   ?{move:[0,seat.thickness/2-pivot[1],seat.front-pivot[2]],turn:[-Math.PI/2,0,0]}
+   :{move:[0,step*pose.steps[index]*.7,0]}
+  attach(BONES.legs+index,body,pivot,motion)
  })
 
- const headroom=character.height*voxel+.1*pose.jump
+ const headroom=(character.height-drop)*voxel+.1*pose.jump
  const bounce=.06*Math.sin(t*5)
  attach(BONES.glyph,stand,REST,{move:[0,headroom+.16+bounce,0],turn:[0,.5*Math.sin(t*1.9),0]})
  for(let index=0;index<3;index++){
@@ -3183,6 +3221,7 @@ layout(location=3) in vec3 colour;
 layout(location=4) in vec4 surface; // Occlusion, glow, status tint, bone.
 uniform mat4 bones[${BONE_COUNT}];
 uniform vec3 tone;
+uniform float fatigue; // Drains the colour from 0, fresh, to 1, grey.
 out vec3 world,facing,pigment;
 out vec2 faceUV;
 out float shelter,glow;
@@ -3194,6 +3233,7 @@ void main(){
  shelter=surface.x;
  glow=surface.y;
  pigment=colour*mix(vec3(1.),tone,surface.z);
+ pigment=mix(pigment,vec3(dot(pigment,vec3(.3,.59,.11))),fatigue)*(1.-.4*fatigue);
  gl_Position=projectPoint(camera(world));
 }`,`
 uniform highp sampler2D orbDepth;
@@ -3250,11 +3290,13 @@ function drawVoxels({vao,count}){
 function drawAgentVoxels(agents){
  const pass=voxelPaint()
  dimBehindCore(pass)
- const bones=uniformAt(pass,'bones[0]')
+ const bones=uniformAt(pass,'bones[0]'),fatigue=uniformAt(pass,'fatigue')
  for(const node of agents){
   setAgent(pass,node)
   gl.uniformMatrix4fv(bones,false,poseAgent(node))
+  gl.uniform1f(fatigue,node.status.key==='yellow'?.55:0)
   drawVoxels(characters[node.logo].mesh)
+  gl.uniform1f(fatigue,0)
   drawVoxels(emotes[node.status.key]??motesMesh)
  }
  gl.bindVertexArray(null)
@@ -3796,7 +3838,7 @@ env.decode().then(()=>{
 #sessions header strong{font-size:14px}
 #sessions header small{color:#93b9d2;font-variant-numeric:tabular-nums}
 #sessions header button{padding:4px 9px;font-size:12px;border:1px solid #88bdda55}
-#sessions .row{display:grid;grid-template-columns:20px 84px 1fr 22px;align-items:center;gap:6px;margin:3px 0}
+#sessions .row{display:grid;grid-template-columns:20px 98px 1fr 22px;align-items:center;gap:6px;margin:3px 0}
 #sessions .swatch{width:20px;height:20px;padding:0;border-radius:6px;background:var(--c);box-shadow:0 0 8px color-mix(in srgb,var(--c) 70%,transparent),inset 0 0 0 1px #ffffff55;cursor:pointer}
 #ringColours .palette{display:flex;gap:9px;align-items:center;background:transparent;border:0;color:#e5f7ff;font:12px system-ui;cursor:pointer;width:100%;padding:5px 2px}
 #ringColours .palette:hover{background:#9ceaff18}
@@ -3807,12 +3849,12 @@ env.decode().then(()=>{
 #picker input[type=text]{width:100%;box-sizing:border-box;font:12px Consolas,monospace;color:#e5f7ff;background:#0b1d30;border:1px solid #9fd8ff44;border-radius:8px;padding:5px 7px;text-transform:uppercase}
 #picker input[type=text].bad{border-color:#ff5057}
 #picker button{padding:4px 8px;font-size:12px;border:1px solid #88bdda55}
-#sessions .row button{display:flex;align-items:center;gap:7px;padding:5px 8px;font-size:12px;color:#e5f7ff;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:12px;text-align:left}
+#sessions .row button{display:flex;white-space:nowrap;align-items:center;gap:7px;padding:5px 8px;font-size:12px;color:#e5f7ff;border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:12px;text-align:left}
 #sessions .row button:hover{background:color-mix(in srgb,var(--c) 22%,transparent)}
 #sessions .row i{width:9px;height:9px;border-radius:2px;background:var(--c);box-shadow:0 0 8px var(--c);flex:none}
 #sessions input[type=range]{width:100%;accent-color:var(--c);height:12px}
 #sessions output{text-align:right;font-size:12px;font-variant-numeric:tabular-nums;color:#cdeaff}
-@media(max-width:760px){#sessions{width:214px;right:8px;bottom:66px}#sessions .row{grid-template-columns:20px 74px 1fr 20px}}
+@media(max-width:760px){#sessions{width:214px;right:8px;bottom:66px}#sessions .row{grid-template-columns:20px 98px 1fr 20px}}
 </style>
 <section id="sessions" aria-label="Simulated sessions">
 <header><strong>Sessions</strong><small id="sessionTotal"></small><button id="clearSessions">Clear</button></header>
@@ -3841,7 +3883,8 @@ env.decode().then(()=>{
   {key:'green',label:'Done',color:'#00ad23'},
   {key:'orange',label:'Working',color:'#ff713a'},
   {key:'purple',label:'Agents',color:'#8d07d5'},
-  {key:'grey',label:'Waiting',color:'#ababab'},
+  {key:'grey',label:'Asking',color:'#ababab'},
+  {key:'yellow',label:'Over limit',color:'#d9a418'},
   {key:'red',label:'Permission',color:'#db0000'}]
  const MAX=12,rows=document.getElementById('sessionRows'),total=document.getElementById('sessionTotal'),ui={}
  const list=document.getElementById('nodeList')
