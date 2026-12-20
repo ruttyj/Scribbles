@@ -175,6 +175,8 @@ function installProjection(){
  const points=new Map(),coords=[]
  for(const edge of ka){points.set(edge.p,edge.group);points.set(edge.q,edge.group)}
  const v=new ge()
+ // Radius of the pulse wave started by the Pulse button; it runs from 0 to 2 and then rests.
+ window.neuralWave=()=>Xn.value
  window.projectNeurons=()=>{
  coords.length=0
  if(Wi.value<.05)return coords
@@ -762,16 +764,34 @@ void main(){
  float f=mix(exp(-3.9*r)+.08*exp(-1.8*r),disk,soft);
  storeLight(col*f);
 }`)
+// The particle core is see-through, so whatever lies behind it is dimmed instead of hidden. This keeps
+// the shell and the HUD text readable and the depth order clear.
+const coreShade=`
+uniform vec4 coreDisc; // Centre and radius in pixels, then dimming strength.
+uniform float coreDepth; // Depth-buffer value at the core's centre.
+float backdrop(){
+ float r=distance(gl_FragCoord.xy,coreDisc.xy)/max(1.,coreDisc.z);
+ return 1.-coreDisc.w*(1.-smoothstep(.975,1.,r));
+}
+float shadeBehind(float depth){return depth>coreDepth?backdrop():1.;}
+`
+// Accent of each topic, in topicStart order, then the neural web's own colour.
+const topicTones=`
+const vec3 topicTone[6]=vec3[6](
+ vec3(.2,.93,1.),vec3(.7,.45,1.),vec3(1.,.6,.22),vec3(.2,1.,.65),vec3(.35,.58,1.),vec3(.25,.75,1.));
+`
 const finish=program(quad,`
+${topicTones}
 in vec2 uv;
 out vec4 o;
-uniform sampler2D front,orbData,neural,holo,fileAtlas;
+uniform sampler2D front,orbData,holo,fileAtlas;
 uniform highp sampler2D orbDepth;
 uniform vec4 hudRect;
 uniform float veil;
 uniform vec2 hudCursor;
 uniform vec2 topicPos[5];
-vec3 glow(vec2 p,float l){return textureLod(field,p,l).rgb+textureLod(front,p,l).rgb;}
+${coreShade}
+vec3 glow(vec2 p,float l){return textureLod(field,p,l).rgb*backdrop()+textureLod(front,p,l).rgb;}
 vec3 shadeGlass(vec2 p,float seed){
  float r=min(1.,length(p));
  vec3 n=vec3(p,sqrt(1.-r*r));
@@ -808,21 +828,11 @@ void main(){
  if(data.a>.5){
  vec2 local=data.xy*2.-1.;
  vec3 surface=shadeGlass(local,data.z);
- if(data.a<.85){
- vec2 st=.5+local*vec2(.467,-.467);
- surface=lighting.w*(textureLod(neural,st,0.).rgb+vec3(.01,.023,.055));
- if(hudRect.z>0.){
- // The inner globe is recessed behind the reticle and its five topic nodes.
- vec2 innerUV=.5+localHUD*(.467/.84);
- surface=lighting.w*(textureLod(neural,clamp(innerUV,0.,1.),0.).rgb+vec3(.008,.018,.044));
- }
- }
- if(data.a<.85)surface*=mix(.4,1.,veil);
- if(data.a>.985){
- // A topic sphere inside the globe: lit through by the neural graph around it.
- vec2 innerUV=.5+localHUD*(.467/.84);
- vec3 inner=hudRect.z>0.?textureLod(neural,clamp(innerUV,0.,1.),0.).rgb:vec3(0.);
- surface=surface*mix(.62,1.,1.-veil)+lighting.w*inner*.75*veil;
+ if(data.a>.985&&data.a<.995){
+ // Topic hub (stored as .99; plain glass is 1): tint the glass with the topic's accent. Tags run 1.21, 1.34 ... 1.73.
+ vec3 tone=topicTone[clamp(int(round((data.z-.21)/.13)),0,4)];
+ float r=length(local);
+ surface=surface*mix(vec3(1.),tone,.55)+tone*(.1+.55*bell((r-.86)*9.)+.5*exp(-r*r*9.));
  }
  if(data.a>.87&&data.a<.97){
  float index=floor(data.z*255.+.5);
@@ -833,20 +843,22 @@ void main(){
  vec3 edge=textureLod(fileAtlas,(cell+vec2(.025))/vec2(6.,5.),0.).rgb;
  surface=face*(1.-.36*r*r)+surface*(.13+.76*smoothstep(.68,.98,r))+edge*(.13+.94*bell((r-.91)*23.));
  }
+ // Only the surface: the shell particles in front of it keep their light.
+ surface*=shadeBehind(texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r);
  vec3 direct=textureLod(front,p,0.).rgb;
  vec3 scatter=textureLod(front,p,2.).rgb*.48+textureLod(front,p,4.).rgb*.64+textureLod(front,p,6.).rgb*.87;
  vec3 lit=1.-(1.-surface)*exp(-1.45*(direct+lighting.z*scatter));
- result=mix(result,lit,1.-smoothstep(data.a<.85?.991:.96,1.,length(local)));
+ result=mix(result,lit,1.-smoothstep(.96,1.,length(local)));
  }
  if(hudRect.z>0.){
 
  art.a=min(1.,art.a*1.21);
  float z=texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r;
- if(data.a<.85||z>=hudRect.w){
+ if(z>=hudRect.w){
  art*=veil;
  vec3 hud=art.rgb*lighting.w;
  vec3 composed=mix(result,hud,art.a);
- if(data.a>.5 && data.a<.85){
+ {
  float r=length(localHUD);
  float inner=1.-smoothstep(.832,.85,r);
  vec2 q=abs(localHUD-vec2(0.,.287));
@@ -884,7 +896,9 @@ void main(){
  seed=tag;
  vec3 world=a.xyz;
  float size=a.w;
- if(size<0.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+ // The core (tag 2) is made of loose particles, so it has no surface to resolve here.
+ bool isCore=abs(tag-2.)<.1;
+ if(size<0.||isCore){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
  vec3 view=camera(world);
  gl_Position=projectPoint(view);
  sphere=vec2(view.z,.5*size);
@@ -905,7 +919,7 @@ void main(){
  if(topic)distanceToSurface=max(.051,min(distanceToSurface,coreFront-.002));
  gl_FragDepth=.995-.05/distanceToSurface;
  if(topic){o=vec4(p*.5+.5,fract(seed),.99);return;}
- o=seed>2.5?vec4(p*.5+.5,(round(seed)-3.)/255.,.92):vec4(p*.5+.5,fract(seed),abs(seed-2.)<.1?.65:1.);
+ o=seed>2.5?vec4(p*.5+.5,(round(seed)-3.)/255.,.92):vec4(p*.5+.5,fract(seed),1.);
 }`)
 let state=72349
 function rand(){state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296}
@@ -1325,6 +1339,568 @@ function emitCore(){
  gl.uniform4f(gl.getUniformLocation(p,'core'),orb.x,orb.y,orb.z,orb.radius)
  gl.uniform1f(gl.getUniformLocation(p,'energy'),(orb.active?1.45:1.)*levels.stream)
  gl.drawArrays(gl.POINTS,0,4100)
+}
+// The core itself: points spread evenly over a sphere in world space. Both hemispheres are drawn,
+// so the far side shows through the near side with real parallax.
+const shellCount=9000
+const shell=program(`
+layout(location=0) in vec3 rest;  // Unit direction, in the shell's own turning frame.
+layout(location=1) in vec4 drift; // Offset from rest in shell radii, then glow left by the cursor.
+uniform vec4 core;
+uniform mat3 turn;
+uniform float energy;
+uniform sampler2D neural;
+out vec3 radiance;
+float randomAt(float n){return fract(sin(n*17.731)*23457.123);}
+void main(){
+ float id=float(gl_VertexID);
+ float a=randomAt(id+17.),b=randomAt(id+144.),s=randomAt(id+321.);
+ vec3 dir=rest;
+ float swell=sin(dir.x*5.+time*.9)*sin(dir.y*6.-time*.7)*sin(dir.z*5.+time*.6);
+ vec3 spot=turn*(dir*(1.+.014*swell+.008*(s-.5))+drift.xyz);
+ vec3 view=camera(core.xyz+core.w*spot);
+ gl_Position=projectPoint(view);
+ // 1 on the hemisphere facing the camera, 0 on the far one.
+ float facing=smoothstep(-.55,.75,dot(spot,normalize(eye-core.xyz)));
+ float hot=pow(s,14.);
+ float size=core.w*res.y/max(.1,view.z);
+ gl_PointSize=clamp(size*(.018+.012*a+.04*hot)*mix(.72,1.,facing)*(1.+.35*drift.w),1.8,34.);
+ // The hidden neural render still drives the colour, so pulses and model changes light the shell.
+ vec2 disc=(spot*basis).xy;
+ vec3 signal=textureLod(neural,.5+disc*vec2(.467,-.467),0.).rgb;
+ float patches=.5+.5*sin(dir.x*4.+2.*sin(dir.y*3.))*sin(dir.z*4.+dir.y*2.);
+ vec3 tint=mix(vec3(.02,.3,.85),vec3(.1,.85,1.),patches);
+ tint=mix(tint,vec3(.75,1.,1.),hot);
+ tint=mix(tint,vec3(1.,.5,.16),step(.965,b));
+ tint=mix(tint,vec3(.7,1.,1.),.45*drift.w);
+ float twinkle=.75+.25*sin(time*(1.+2.*a)+id);
+ radiance=tint*(.3+.5*patches+.9*hot+.45*dot(signal,vec3(.33)))*mix(.12,.85,facing)*twinkle*energy*(1.+1.1*drift.w);
+ radiance*=smoothstep(.1,.5,view.z);
+}`,`
+${layers}
+in vec3 radiance;
+void main(){
+ vec2 p=gl_PointCoord*2.-1.;
+ float r=dot(p,p);
+ if(r>1.)discard;
+ if(gl_FragCoord.z>texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r)discard;
+ // Always the front layer: the far hemisphere must not be dimmed along with the scene behind.
+ behind=vec4(0.,0.,0.,1.);
+ ahead=vec4(radiance*(.55*exp(-5.*r)+1.3*exp(-22.*r))*(1.-r),1.);
+}`)
+// With the HUD on, the shell sits inside the reticle ring.
+function shellRadius(){
+ return orbs[coreIndex].radius*(hudEnabled?.84:1)
+}
+// Column-major rotation: slow spin and horizontal drag about world Y, then vertical drag about
+// the camera's right axis so the shell always follows the pointer.
+function shellTurn(){
+ const spin=sphereTurn+clock*.09
+ const cs=Math.cos(spin),sn=Math.sin(spin)
+ const ct=Math.cos(sphereTilt),st=Math.sin(sphereTilt)
+ const [x,y,z]=basis
+ function tilt(px,py,pz){
+  const along=(x*px+y*py+z*pz)*(1-ct)
+  return [
+   px*ct+(y*pz-z*py)*st+x*along,
+   py*ct+(z*px-x*pz)*st+y*along,
+   pz*ct+(x*py-y*px)*st+z*along
+  ]
+ }
+ return [...tilt(cs,0,-sn),...tilt(0,1,0),...tilt(sn,0,cs)]
+}
+// --- Shell physics ----------------------------------------------------------
+// Every shell particle is a damped spring tied to its rest point. The simulation runs in the
+// shell's own turning frame, in units of the shell radius, so it is unaffected by camera moves.
+const SHELL_DAMPING=3.6
+const SHELL_PUSH=75
+const SHELL_GLOW_FADE=2.6
+const SHELL_INERTIA=.4
+const SHELL_MAX_DRIFT=.7
+const shellRest=new Float32Array(shellCount*3)
+const shellStiffness=new Float32Array(shellCount)
+const shellDrift=new Float32Array(shellCount*4)
+const shellVelocity=new Float32Array(shellCount*3)
+let shellContact=null,lastShellTurn=null
+
+// Golden-angle spiral: equal area per point, with a little jitter to hide the spiral arms.
+function seedShell(){
+ for(let n=0;n<shellCount;n++){
+  const y=Math.max(-1,Math.min(1,1-2*(n+.5+(Math.random()-.5)*1.6)/shellCount))
+  const angle=n*2.39996323+(Math.random()-.5)*.035
+  const ring=Math.sqrt(1-y*y)
+  shellRest.set([ring*Math.cos(angle),y,ring*Math.sin(angle)],n*3)
+  // Uneven springs make neighbours ring at different rates, so a disturbance breaks up.
+  shellStiffness[n]=24+26*Math.random()
+ }
+}
+seedShell()
+
+const shellVao=gl.createVertexArray()
+gl.bindVertexArray(shellVao)
+buffer(shellRest)
+gl.enableVertexAttribArray(0)
+gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0)
+const shellDriftBuffer=gl.createBuffer()
+gl.bindBuffer(gl.ARRAY_BUFFER,shellDriftBuffer)
+gl.bufferData(gl.ARRAY_BUFFER,shellDrift,gl.DYNAMIC_DRAW)
+gl.enableVertexAttribArray(1)
+gl.vertexAttribPointer(1,4,gl.FLOAT,false,0,0)
+gl.bindVertexArray(null)
+
+// Rotate a world-space vector into the shell's frame (the transpose of the turn matrix).
+function intoShell(turn,[x,y,z]){
+ return [0,3,6].map(column=>turn[column]*x+turn[column+1]*y+turn[column+2]*z)
+}
+// Where the view ray under a pointer event meets the shell, in the shell's frame. A ray that just
+// misses returns its closest approach, so the cursor can brush the rim from outside. Returns null
+// when there is nothing to touch.
+function shellHit(e,turn,margin){
+ if(!e){
+  return null
+ }
+ const covering=pick(e)
+ if(covering&&covering.tag!==2&&!covering.topic){
+  return null
+ }
+
+ const core=orbs[coreIndex],size=shellRadius()
+ const x=(e.clientX-innerWidth*.5)/innerHeight,y=.5-e.clientY/innerHeight
+ const ray=eye.map((_,i)=>basis[i]*x+basis[i+3]*y+basis[i+6])
+ const length=Math.hypot(...ray)
+ const dir=intoShell(turn,ray.map(v=>v/length))
+ const from=intoShell(turn,[eye[0]-core.x,eye[1]-core.y,eye[2]-core.z].map(v=>v/size))
+
+ const closest=-(from[0]*dir[0]+from[1]*dir[1]+from[2]*dir[2])
+ const eyeGap2=from[0]**2+from[1]**2+from[2]**2
+ const miss2=eyeGap2-closest*closest
+ const halfChord=Math.sqrt(Math.max(0,1-miss2))
+ // From inside the shell only the far crossing is in view.
+ const distance=eyeGap2<1?closest+halfChord:closest-halfChord
+ if(distance<=0||miss2>(1+margin)**2){
+  return null
+ }
+ return from.map((v,i)=>v+dir[i]*distance)
+}
+// The cursor as a soft ball, with its sweep since the last frame. Null when it touches nothing.
+function trackShellContact(turn,dt){
+ // The square root keeps the low default of the Cursor radius slider big enough to see.
+ const reach=Math.min(1,Math.sqrt(levels.reach))
+ const hit=reach&&!drag?shellHit(pointer,turn,reach):null
+ if(!hit){
+  shellContact=null
+  return null
+ }
+
+ const previous=shellContact||hit
+ shellContact=hit
+ const sweep=hit.map((v,i)=>v-previous[i])
+ const speed=Math.hypot(...sweep)/Math.max(dt,.001)
+ const limit=speed>5?5/speed:1
+ const velocity=sweep.map(v=>v/Math.max(dt,.001)*limit)
+ return {previous,sweep,velocity,reach}
+}
+// Particles keep part of their place in the world when the shell turns under them, so a fast
+// drag leaves them trailing behind and they spring back when it stops.
+function lagBehindTurn(turn){
+ const before=lastShellTurn||turn
+ lastShellTurn=turn
+ const columns=[0,3,6].map(at=>intoShell(turn,before.slice(at,at+3)))
+ for(let n=0;n<shellCount;n++){
+  const r=n*3,d=n*4
+  const x=shellRest[r],y=shellRest[r+1],z=shellRest[r+2]
+  for(let axis=0;axis<3;axis++){
+   const carried=columns[0][axis]*x+columns[1][axis]*y+columns[2][axis]*z
+   shellDrift[d+axis]+=SHELL_INERTIA*(carried-shellRest[r+axis])
+  }
+ }
+}
+// Advance every particle by one substep. ball is null, or the cursor ball's centre, reach, velocity.
+function stepShell(h,ball){
+ const damping=Math.exp(-SHELL_DAMPING*h),glowFade=Math.exp(-SHELL_GLOW_FADE*h)
+ for(let n=0;n<shellCount;n++){
+  const r=n*3,d=n*4,pull=shellStiffness[n]*h
+  let ox=shellDrift[d],oy=shellDrift[d+1],oz=shellDrift[d+2]
+  let vx=(shellVelocity[r]-pull*ox)*damping
+  let vy=(shellVelocity[r+1]-pull*oy)*damping
+  let vz=(shellVelocity[r+2]-pull*oz)*damping
+  let glow=shellDrift[d+3]*glowFade
+
+  if(ball){
+   const dx=shellRest[r]+ox-ball.x,dy=shellRest[r+1]+oy-ball.y,dz=shellRest[r+2]+oz-ball.z
+   const gap=Math.sqrt(dx*dx+dy*dy+dz*dz)
+   if(gap<ball.reach){
+    const closeness=1-gap/ball.reach
+    // Push away from the ball, then drag along with its motion.
+    const push=SHELL_PUSH*closeness*h/Math.max(gap,.001)
+    const carry=1-Math.exp(-9*closeness*h)
+    vx+=dx*push+(ball.velocity[0]-vx)*carry
+    vy+=dy*push+(ball.velocity[1]-vy)*carry
+    vz+=dz*push+(ball.velocity[2]-vz)*carry
+    glow=Math.max(glow,Math.min(1,2.5*closeness))
+   }
+  }
+
+  ox+=vx*h;oy+=vy*h;oz+=vz*h
+  const stretch=Math.sqrt(ox*ox+oy*oy+oz*oz)
+  if(stretch>SHELL_MAX_DRIFT){
+   const trim=SHELL_MAX_DRIFT/stretch
+   ox*=trim;oy*=trim;oz*=trim
+  }
+  shellDrift[d]=ox;shellDrift[d+1]=oy;shellDrift[d+2]=oz;shellDrift[d+3]=glow
+  shellVelocity[r]=vx;shellVelocity[r+1]=vy;shellVelocity[r+2]=vz
+ }
+}
+function updateShell(dt){
+ if(!sphereVisible||!sourceCanvas){
+  return
+ }
+ const turn=shellTurn()
+ lagBehindTurn(turn)
+ const contact=trackShellContact(turn,dt)
+ const steps=Math.max(1,Math.ceil(dt*120))
+ for(let step=1;step<=steps;step++){
+  let ball=null
+  if(contact){
+   // Sweeping the ball between frames stops fast strokes from skipping over particles.
+   const {previous,sweep,velocity,reach}=contact
+   const [x,y,z]=previous.map((v,i)=>v+sweep[i]*step/steps)
+   ball={x,y,z,velocity,reach}
+  }
+  stepShell(dt/steps,ball)
+ }
+ gl.bindBuffer(gl.ARRAY_BUFFER,shellDriftBuffer)
+ gl.bufferSubData(gl.ARRAY_BUFFER,0,shellDrift)
+}
+// A click bursts the particles outward around the point that was hit.
+function punchShell(e){
+ if(!sphereVisible||!sourceCanvas||!levels.reach){
+  return
+ }
+ const hit=shellHit(e,shellTurn(),0)
+ if(!hit){
+  return
+ }
+ // The blast starts just under the surface, which throws particles out as well as aside.
+ const [x,y,z]=hit.map(v=>v*.8)
+ for(let n=0;n<shellCount;n++){
+  const r=n*3,d=n*4
+  const dx=shellRest[r]+shellDrift[d]-x
+  const dy=shellRest[r+1]+shellDrift[d+1]-y
+  const dz=shellRest[r+2]+shellDrift[d+2]-z
+  const gap=Math.hypot(dx,dy,dz)
+  const blast=Math.exp(-5*gap*gap)
+  const kick=4.5*blast/Math.max(gap,.001)
+  shellVelocity[r]+=dx*kick
+  shellVelocity[r+1]+=dy*kick
+  shellVelocity[r+2]+=dz*kick
+  shellDrift[d+3]=Math.max(shellDrift[d+3],blast)
+ }
+}
+function drawShell(){
+ if(!sphereVisible||!sourceCanvas)return
+ setCoreSpace(shell())
+ gl.bindVertexArray(shellVao)
+ gl.drawArrays(gl.POINTS,0,shellCount)
+ gl.bindVertexArray(null)
+}
+// Set the coreShade uniforms of the program in use.
+function dimBehindCore(pass){
+ const orb=orbs[coreIndex],r=orb.radius
+ const disc=gl.getUniformLocation(pass,'coreDisc')
+ gl.uniform1f(gl.getUniformLocation(pass,'coreDepth'),.995-.05/Math.max(.051,orb.depth))
+ // Nothing to dim when the core is hidden or the camera is inside it.
+ if(!orb.visible||orb.depth<=r*1.02){
+  gl.uniform4f(disc,0,0,0,0)
+  return
+ }
+ // The visible outline of a sphere in perspective is slightly wider than its radius. The HUD is a
+ // flat disc, so the outline only matters without it.
+ const outline=hudEnabled?orb.size:c.height*r/Math.sqrt(orb.depth**2-r**2)
+ gl.uniform4f(disc,orb.sx,c.height-orb.sy,outline,.86*veil)
+}
+// --- Neural graph inside the shell ------------------------------------------
+// Every instance names both ends of its link, so one program draws strands, neurons and signals.
+// An end is xyz plus an anchor: 0-4 hang from a topic hub, 5 sits in the rotating core.
+const CORE_ANCHOR=5
+const LINK_STEPS=12
+const graph=program(`
+#define LINK_STEPS float(${LINK_STEPS})
+${topicTones}
+layout(location=0) in vec4 from;
+layout(location=1) in vec4 to;
+layout(location=2) in vec3 info; // Seed, strength, point size.
+uniform vec4 core;
+uniform mat3 turn;
+uniform vec4 hubs[5]; // World position, then brightness (0 hides the hub's tree).
+uniform int mode; // 0 strands, 1 neurons, 2 travelling signals.
+uniform float energy,wave;
+out vec3 radiance;
+out float across,flareTurn;
+vec3 place(vec4 node){
+ int anchor=int(node.w);
+ if(anchor==5)return core.xyz+core.w*(turn*(node.xyz+.012*sin(9.*node.zxy+time*.7)));
+ // Trees spread around the line from their hub to the centre, which keeps them inside the shell.
+ vec3 hub=hubs[anchor].xyz;
+ vec3 inward=normalize(core.xyz-hub);
+ vec3 side=normalize(cross(vec3(.13,1.,.07),inward));
+ vec3 rise=cross(inward,side);
+ float sway=time*.12+float(anchor);
+ vec2 p=mat2(cos(sway),sin(sway),-sin(sway),cos(sway))*node.xy;
+ return hub+core.w*(side*p.x+rise*p.y+inward*node.z);
+}
+void main(){
+ float seed=info.x,along=0.;
+ if(mode==0)along=float(gl_VertexID/2)/LINK_STEPS;
+ if(mode==2)along=fract(time*(.16+.2*seed)+seed*37.);
+ vec3 a=place(from),b=place(to);
+ vec3 bow=sin(vec3(17.,43.,71.)*(seed+.3)*6.)*.1*distance(a,b);
+ vec3 world=mix(a,b,along)+bow*sin(PI*along);
+ vec3 view=camera(world);
+ gl_Position=projectPoint(view);
+ float reach=distance(world,core.xyz)/core.w;
+ // A soft heartbeat always travels outward; the Pulse button sends a much brighter one.
+ float beat=exp(-60.*sq(reach-1.5*fract(time*.3)));
+ float burst=exp(-70.*sq(reach-wave));
+ float power=1.+1.5*beat+2.6*burst;
+ int anchor=int(from.w);
+ if(anchor<5)power*=hubs[anchor].w;
+ else if(to.w<4.5)power*=hubs[int(to.w)].w;
+ vec3 tone=mix(topicTone[anchor],topicTone[int(to.w)],along);
+ // The web drifts between ice blue and violet-pink as it crosses the sphere.
+ vec3 q=(world-core.xyz)/core.w;
+ float drift=smoothstep(-.1,.9,sin(q.x*4.+1.7*sin(q.y*3.+time*.1))*cos(q.z*3.-q.y*2.));
+ if(anchor==5)tone=mix(tone,vec3(.78,.32,1.),.6*drift);
+ // The topic trees are dense, so they glow less than the web to keep every strand distinct.
+ if(anchor<5)power*=.3;
+ float depthFade=mix(.18,.8,smoothstep(-.8,.7,dot(q,normalize(eye-core.xyz))));
+ float scale=core.w*res.y/max(.1,view.z);
+ across=0.;
+ flareTurn=seed*1.2;
+ if(mode==0){
+  // Strands swell and brighten where they meet a neuron.
+  float nearEnd=exp(-9.*min(along,1.-along));
+  power*=.5+.9*nearEnd;
+  vec3 tangent=b-a+bow*PI*cos(PI*along);
+  vec3 ahead_=camera(world+tangent*.01);
+  vec2 heading=ahead_.xy/max(.1,ahead_.z)-view.xy/max(.1,view.z);
+  vec2 normal=normalize(vec2(-heading.y,heading.x)+1e-7);
+  across=float(gl_VertexID%2)*2.-1.;
+  float halfWidth=clamp(scale*(.008+.009*info.y)*(1.+.6*nearEnd),2.,12.);
+  gl_Position.xy+=normal*across*halfWidth*2.*gl_Position.w/res;
+ }
+ if(mode==1)power*=.8+.2*sin(time*2.+seed*40.);
+ if(mode==2){
+  power*=1.3*sin(PI*along);
+  tone=mix(tone,vec3(1.),.3);
+ }
+ float size=mode==2?.07:info.z*(anchor<5?1.7:2.3);
+ gl_PointSize=clamp(size*scale*(1.+.35*beat+.6*burst),3.,220.);
+ radiance=tone*info.y*power*depthFade*energy*smoothstep(.1,.5,view.z);
+ if(power<.001||view.z<.1)gl_Position=vec4(2.,2.,2.,1.);
+}`,`
+${layers}
+uniform int mode;
+in vec3 radiance;
+in float across,flareTurn;
+void main(){
+ if(gl_FragCoord.z>texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r)discard;
+ vec3 white=vec3(.8,.92,1.)*length(radiance);
+ vec3 light;
+ if(mode==0){
+  float d=across*across;
+  float edge=1.-d;
+  light=edge*(radiance*.3*exp(-4.*d)+white*.5*exp(-38.*d));
+ }else{
+  vec2 p=gl_PointCoord*2.-1.;
+  float r=length(p);
+  if(r>1.)discard;
+  // Star: a white-hot heart, a coloured halo and thin tapering rays.
+  float cs=cos(flareTurn),sn=sin(flareTurn);
+  vec2 ray=abs(mat2(cs,sn,-sn,cs)*p);
+  float spikes=exp(-34.*min(ray.x,ray.y)-3.6*r);
+  float fade=(1.-r)*(1.-r);
+  light=radiance*fade*(.3*exp(-4.*r*r)+.6*spikes)+white*fade*(1.5*exp(-70.*r*r)+.25*spikes);
+ }
+ behind=vec4(0.,0.,0.,1.);
+ ahead=vec4(light,1.);
+}`)
+// Coloured gas behind the neurons: billboards of drifting noise that turn with the core.
+const CLOUDS=13
+const nebula=program(`
+uniform vec4 core;
+uniform mat3 turn;
+uniform float energy;
+out vec2 spot;
+out vec3 tone;
+flat out float seed,wisp;
+void main(){
+ float id=float(gl_InstanceID);
+ seed=fract(id*.618034+.17);
+ float y=1.-2.*(id+.5)/float(${CLOUDS}),angle=id*2.39996323;
+ vec3 dir=vec3(cos(angle)*sqrt(1.-y*y),y,sin(angle)*sqrt(1.-y*y));
+ vec3 view=camera(core.xyz+core.w*(turn*dir)*(.34+.16*seed));
+ spot=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;
+ // Every third cloud is a flat orange streak; the rest are round magenta or violet puffs.
+ wisp=gl_InstanceID%3==1?1.:0.;
+ vec2 extent=mix(vec2(.46),vec2(.5,.2),wisp)*core.w;
+ view.xy+=spot*extent;
+ gl_Position=projectPoint(view);
+ tone=mix(mix(vec3(1.,.1,.5),vec3(.5,.16,1.),seed),vec3(1.,.42,.09),wisp);
+ tone*=energy*smoothstep(.3,1.2,view.z);
+ if(view.z<.1)gl_Position=vec4(2.,2.,2.,1.);
+}`,`
+${layers}
+in vec2 spot;
+in vec3 tone;
+flat in float seed,wisp;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float noise(vec2 p){
+ vec2 cell=floor(p),f=fract(p);
+ f=f*f*(3.-2.*f);
+ return mix(mix(hash(cell),hash(cell+vec2(1.,0.)),f.x),mix(hash(cell+vec2(0.,1.)),hash(cell+1.),f.x),f.y);
+}
+float fbm(vec2 p){
+ float sum=0.,gain=.55;
+ for(int i=0;i<4;i++){
+  sum+=gain*noise(p);
+  p=mat2(1.6,1.2,-1.2,1.6)*p+3.7;
+  gain*=.5;
+ }
+ return sum;
+}
+void main(){
+ float r=length(spot);
+ if(r>1.)discard;
+ if(gl_FragCoord.z>texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r)discard;
+ vec2 p=spot*mix(vec2(2.1),vec2(3.2,1.5),wisp)+seed*41.;
+ float warp=fbm(p+vec2(time*.05,-time*.03));
+ float gas=fbm(p+2.2*warp);
+ float body=smoothstep(.42,.85,gas);
+ float filament=pow(max(0.,1.-abs(gas-.55)*7.),3.);
+ float fade=sq(1.-r*r);
+ vec3 light=tone*fade*(body*mix(.13,.42,wisp)+filament*mix(.05,.24,wisp));
+ behind=vec4(0.,0.,0.,1.);
+ ahead=vec4(light,1.);
+}`)
+function pointOnSphere(radius){
+ const y=2*rand()-1,angle=2*Math.PI*rand(),ring=Math.sqrt(1-y*y)
+ return [radius*ring*Math.cos(angle),radius*y,radius*ring*Math.sin(angle)]
+}
+function makeNode(position,anchor,strength,size){
+ return {position,anchor,strength,size,seed:rand()}
+}
+// Three nested layers of neurons, each linked to its nearest neighbours.
+function growCore(nodes,links){
+ const centre=makeNode([0,0,0],CORE_ANCHOR,1.5,.2)
+ const neurons=[centre]
+ for(const [count,radius] of [[16,.24],[42,.5],[84,.76]]){
+  for(let i=0;i<count;i++){
+   const hot=rand()>.82
+   neurons.push(makeNode(pointOnSphere(radius*(.88+.2*rand())),CORE_ANCHOR,hot?1.2:.6,hot?.085:.05))
+  }
+ }
+ neurons.forEach((node,index)=>{
+  const nearest=neurons
+   .map((other,at)=>({other,at,gap:Math.hypot(...other.position.map((v,k)=>v-node.position[k]))}))
+   .sort((a,b)=>a.gap-b.gap)
+   .slice(1,5)
+  for(const {other,at} of nearest){
+   // Each pair is linked once, from whichever end comes first.
+   if(at>index){
+    links.push({from:node,to:other,strength:.35+.35*rand()})
+   }
+  }
+ })
+ nodes.push(...neurons)
+ return centre
+}
+// Each node sprouts smaller copies of its own branch pattern until depth runs out.
+function growBranch(parent,heading,length,depth,nodes,links){
+ const children=depth===3?5:2
+ for(let i=0;i<children;i++){
+  const spread=depth===3?2*Math.PI*i/children:(i-.5)*1.25
+  const angle=heading+spread+(rand()-.5)*.3
+  const reach=length*(.85+.3*rand())
+  const [x,y,z]=parent.position
+  const position=[x+reach*Math.cos(angle),y+reach*Math.sin(angle),z+reach*(.35+.3*rand())]
+  const child=makeNode(position,parent.anchor,.45+.25*depth,.028+.019*depth)
+  nodes.push(child)
+  links.push({from:parent,to:child,strength:.35+.2*depth})
+  if(depth>1){
+   growBranch(child,angle,length*.66,depth-1,nodes,links)
+  }
+ }
+}
+function instanceOf(from,to,seed,strength,size){
+ return [...from.position,from.anchor,...to.position,to.anchor,seed,strength,size]
+}
+// Returns one set of instances for the links (strands and signals) and one for the neurons.
+function buildGraph(){
+ const nodes=[],links=[]
+ const centre=growCore(nodes,links)
+ const hubs=Array.from({length:5},(_,anchor)=>makeNode([0,0,0],anchor,1.4,.1))
+ for(const hub of hubs){
+  links.push({from:hub,to:centre,strength:1.1})
+  growBranch(hub,0,.17,3,nodes,links)
+ }
+ return {
+  links:graphInstances(links.map(({from,to,strength})=>instanceOf(from,to,rand(),strength,0))),
+  nodes:graphInstances(nodes.map(node=>instanceOf(node,node,node.seed,node.strength,node.size)))
+ }
+}
+function graphInstances(rows){
+ const vao=gl.createVertexArray(),stride=rows[0].length*4
+ gl.bindVertexArray(vao)
+ buffer(new Float32Array(rows.flat()))
+ for(const [location,size,offset] of [[0,4,0],[1,4,16],[2,3,32]]){
+  gl.enableVertexAttribArray(location)
+  gl.vertexAttribPointer(location,size,gl.FLOAT,false,stride,offset)
+  gl.vertexAttribDivisor(location,1)
+ }
+ gl.bindVertexArray(null)
+ return {vao,count:rows.length}
+}
+// Put the generator back afterwards so the rest of the scene keeps its layout.
+const stateBeforeGraph=state
+const graphMesh=buildGraph()
+state=stateBeforeGraph
+const hubData=new Float32Array(20)
+// Place the program in use inside the shell; shared by the nebula and the graph.
+function setCoreSpace(p){
+ const orb=orbs[coreIndex]
+ gl.uniform4f(gl.getUniformLocation(p,'core'),orb.x,orb.y,orb.z,shellRadius())
+ gl.uniformMatrix3fv(gl.getUniformLocation(p,'turn'),false,shellTurn())
+ gl.uniform1f(gl.getUniformLocation(p,'energy'),levels.core*(orb.active?1.3:1)*(.4+.6*veil))
+}
+function drawNebula(){
+ if(!sphereVisible||!sourceCanvas)return
+ setCoreSpace(nebula())
+ gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,CLOUDS)
+}
+function drawGraph(){
+ if(!sphereVisible||!sourceCanvas)return
+ for(let n=0;n<5;n++){
+  const hub=orbs[topicStart+n]
+  // Hovering or selecting a topic lights up its whole tree.
+  const brightness=hudEnabled?1+.7*hub.hover+(hub.active?.8:0):0
+  hubData.set([hub.x,hub.y,hub.z,brightness],n*4)
+ }
+ const p=graph()
+ setCoreSpace(p)
+ gl.uniform4fv(gl.getUniformLocation(p,'hubs[0]'),hubData)
+ gl.uniform1f(gl.getUniformLocation(p,'wave'),jarvis.contentWindow.neuralWave?.()??2)
+ const mode=gl.getUniformLocation(p,'mode')
+ const {links,nodes}=graphMesh
+ gl.bindVertexArray(links.vao)
+ gl.uniform1i(mode,0)
+ gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,2*(LINK_STEPS+1),links.count)
+ gl.uniform1i(mode,2)
+ gl.drawArraysInstanced(gl.POINTS,0,1,links.count)
+ gl.bindVertexArray(nodes.vao)
+ gl.uniform1i(mode,1)
+ gl.drawArraysInstanced(gl.POINTS,0,1,nodes.count)
+ gl.bindVertexArray(null)
 }
 const effects=program(`
 uniform vec4 origin;
@@ -1786,6 +2362,7 @@ void main(){
 }`,`
 uniform highp sampler2D orbDepth;
 uniform sampler2D orbitEffects;
+${coreShade}
 uniform float tileBloom;
 uniform vec3 labelFrame;
 uniform float spin;
@@ -1847,6 +2424,7 @@ void main(){
  }else{
   frag=vec4(tint+vec3(.002,.018,.036)*base*opacity,opacity)*mask;
  }
+ frag*=shadeBehind(gl_FragCoord.z);
 }`)
 // Share the ring-space transform and hover radius between the glass and proximity links.
 function placeSessions(){
@@ -1894,6 +2472,7 @@ void main(){
 }`,`
 uniform highp sampler2D orbDepth;
 uniform vec4 badge;
+${coreShade}
 uniform sampler2D sessionMarks;
 in vec2 uv;
 flat in vec2 depthRadius;
@@ -1929,10 +2508,12 @@ void main(){
  glass+=badge.rgb*.82*statusBand;
  float mark=logo(uv);
  frag=vec4(mix(glass,vec3(.98,1.,1.),mark),mix(.88,1.,max(mark,rim)));
+ frag*=shadeBehind(gl_FragDepth);
 }`)
 function drawSessions(){
  if(!sessionNodes.length)return
  const p=sessionGlass()
+ dimBehindCore(p)
  const sphere=gl.getUniformLocation(p,'sphere'),badge=gl.getUniformLocation(p,'badge')
  gl.enable(gl.DEPTH_TEST)
  for(const node of sessionNodes){
@@ -1949,6 +2530,7 @@ function drawOrbitBand(){
  const orb=orbs[coreIndex]
  if(!hudEnabled||!orb.visible)return
  const p=orbitBand()
+ dimBehindCore(p)
  gl.uniform3f(gl.getUniformLocation(p,'labelFrame'),orb.sx,c.height-orb.sy,orb.size)
  gl.uniform4f(gl.getUniformLocation(p,'centerRadius'),orb.x,orb.y,orb.z,orb.radius)
  gl.uniform1f(gl.getUniformLocation(p,'spin'),ringTime)
@@ -2189,6 +2771,7 @@ c.onpointerup=e=>{
  if(e.pointerType==="touch")pointer=null
  if(drag&&drag.id===e.pointerId&&drag.mode===0&&Math.hypot(e.clientX-drag.startX,e.clientY-drag.startY)<5){
  const press=drag
+ punchShell(e)
  if(press.buttonName){
  JarvisArt.activate(press.buttonName,fxTime)
  jarvis.contentDocument.getElementById('pulse')?.click()
@@ -2378,7 +2961,7 @@ function frame(now){
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  gl.enable(gl.DEPTH_TEST)
  gl.disable(gl.BLEND)
- placeOrbs(dt);updateTopics(dt);if(sphereVisible&&sourceCanvas)aimSphere();updateSprings(dt);{const k=orbs[coreIndex],f=k.depth-k.radius;gl.uniform1f(gl.getUniformLocation(glass(),'coreFront'),k.visible&&f>.06?f:1e9)}
+ placeOrbs(dt);updateTopics(dt);if(sphereVisible&&sourceCanvas)aimSphere();updateSprings(dt);updateShell(dt);{const k=orbs[coreIndex],f=k.depth-k.radius;gl.uniform1f(gl.getUniformLocation(glass(),'coreFront'),k.visible&&f>.06?f:1e9)}
  gl.enableVertexAttribArray(0)
  gl.bindBuffer(gl.ARRAY_BUFFER,beads)
  gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0)
@@ -2400,13 +2983,16 @@ function frame(now){
  placeSessions()
  if(showNetwork){if(levels.mesh)drawLinks();if(levels.web)drawWeb();if(levels.bonds)drawBonds()}
  emitCore()
+ drawNebula()
+ drawShell()
+ drawGraph()
  drawEffects(dt)
  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
  gl.generateMipmap(gl.TEXTURE_2D)
  gl.activeTexture(gl.TEXTURE3)
  gl.generateMipmap(gl.TEXTURE_2D)
  gl.activeTexture(gl.TEXTURE0)
- gl.disable(gl.BLEND);{const fp=finish();gl.uniform1f(gl.getUniformLocation(fp,'veil'),veil)}
+ gl.disable(gl.BLEND);{const fp=finish();gl.uniform1f(gl.getUniformLocation(fp,'veil'),veil);dimBehindCore(fp)}
  gl.drawArrays(gl.TRIANGLES,0,3)
  drawOrbitBand()
  requestAnimationFrame(frame)
