@@ -2,7 +2,7 @@
 body {
     margin: 0;
     color: #f7f8ff;
-    background: #03061a;
+    background: #070707;
     font: 14px "Segoe UI", system-ui, sans-serif;
 }
 canvas {
@@ -24,8 +24,10 @@ header, footer {
     pointer-events: none;
 }
 header {
+    z-index: 1;
     justify-content: space-between;
     padding: clamp(16px, 3vw, 42px);
+    background: linear-gradient(#06081791, transparent);
 }
 h1 {
     margin: 0;
@@ -45,7 +47,7 @@ svg {
 }
 h1 svg { width: 38px }
 .actions { gap: 9px }
-button, form {
+button, form, summary, fieldset {
     pointer-events: auto;
     background: #100d11cc;
     border: 1px solid #c2ccff40;
@@ -60,10 +62,73 @@ button {
     cursor: pointer;
     transition: background .2s, transform .2s;
 }
-button:hover { background: #475076bd }
+button:hover, summary:hover { background: #343241ec }
 button:active { transform: scale(.93) }
 [hidden], .paused, .stopped .running { display: none }
 .stopped .paused { display: block }
+#picker {
+    pointer-events: auto;
+    position: relative;
+}
+summary, fieldset label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+}
+summary {
+    height: 42px;
+    border-radius: 24px;
+    padding: 0 13px 0 7px;
+    list-style: none;
+}
+summary::-webkit-details-marker { display: none }
+summary svg { width: 16px }
+details[open] summary svg { transform: rotate(180deg) }
+#picker i {
+    width: 45px;
+    height: 28px;
+    background-position: center;
+    background-size: cover;
+}
+fieldset i { border-radius: 6px }
+summary i { border-radius: 16px }
+fieldset {
+    position: absolute;
+    margin: 0;
+    top: calc(100% + 10px);
+    right: 0;
+    width: 225px;
+    padding: 10px;
+    border-radius: 18px;
+    box-shadow: 0 12px 30px #0006;
+    background: #090913e8;
+}
+legend {
+    float: left;
+    font-size: 11px;
+    padding: 4px 10px 8px;
+    color: #c0c4de;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+fieldset label {
+    clear: left;
+    padding: 10px 9px;
+    border-radius: 10px;
+}
+fieldset label:hover { background: #ffffff10 }
+fieldset label:has(:checked) { background: #ffffff19 }
+fieldset label:has(:focus-visible) { outline: 2px solid #bae5ff }
+fieldset input {
+    order: 1;
+    margin: 0 0 0 auto;
+    color-scheme: dark;
+    accent-color: #f6cb87;
+    cursor: pointer;
+}
 footer {
     bottom: max(4vh, 16px);
     flex-direction: column;
@@ -73,13 +138,13 @@ p {
     color: #e1e5fa;
     font-size: 13px;
     letter-spacing: .05em;
-    text-shadow: 0 1px 5px #000, 0 0 12px #000;
+    text-shadow: 0 1px 3px #000, 0 0 6px #000, 0 0 14px #000;
 }
-span { color: #becaff; margin: 0 9px }
+p span { color: #becaff; margin: 0 9px }
 form {
-    width: min(810px, 94vw);
+    width: min(1080px, 94vw);
     padding: 21px 26px;
-    gap: 32px;
+    gap: clamp(15px, 2vw, 32px);
     border-radius: 22px;
     box-shadow: inset 0 1px #ffffff12, 0 12px 40px #01031c77;
 }
@@ -93,17 +158,20 @@ output {
     font: 12px/20px Consolas, monospace;
     color: #bfc9eb;
 }
-input {
+input[type=range] {
     appearance: none;
     display: block;
     width: 100%;
     margin: 7px 0 -5px;
     height: 22px;
-    background: linear-gradient(to right,#c4ccff var(--value),#ffffff32 var(--value)) center / 100% 3px no-repeat;
+    background: linear-gradient(to right,#c4ccff var(--value, 0%),#ffffff32 var(--value, 0%)) center / 100% 3px no-repeat;
     cursor: pointer;
 }
 #dispersion {
     background-image: linear-gradient(90deg,#eb3724,#ff8d20,#ffda69,#fff3be,#5adbed,#aa71ff);
+}
+#hue {
+    background-image: linear-gradient(90deg,#ff4536,#ffe863,#74f691,#49edff,#686dff,#ff71db,#ff4536);
 }
 input::-webkit-slider-thumb {
     appearance: none;
@@ -116,7 +184,7 @@ input::-webkit-slider-thumb {
 input::-moz-range-thumb { background: white; border: none }
 #pulse {
     gap: 9px;
-    width: 116px;
+    width: 98px;
     border-radius: 24px;
     font: 600 14px system-ui;
     background: linear-gradient(110deg,#95caff42,#c89dff48,#ffabbb38);
@@ -124,22 +192,47 @@ input::-moz-range-thumb { background: white; border: none }
 }
 #pulse:hover { background-color: #b3beff60 }
 [role=alert] { position: fixed; top: 45%; width: 100%; text-align: center }
+@media (max-width: 940px) {
+    form {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px 24px;
+        padding: 15px 20px;
+    }
+    #pulse { width: 42px }
+    #pulse span { display: none }
+}
 @media (max-width: 680px) {
     h1 { font-size: 12px; gap: 7px; letter-spacing: .16em }
     h1 svg { width: 26px }
     .actions { gap: 5px }
-    button { width: 36px; height: 36px }
-    form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 22px; padding: 16px 20px }
+    button, #pulse { width: 36px; height: 36px }
+    summary { height: 36px; padding: 0 6px; gap: 4px }
+    #picker summary i { width: 32px; height: 22px }
+    fieldset { right: -110px }
+    form { gap: 12px 18px; padding: 16px 20px }
     label { font-size: 12px }
-    #pulse { width: 100% }
+}
+@media (max-width: 540px) {
+    summary span { position: absolute; clip-path: inset(50%) }
+    form { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 365px) {
+    header { padding: 12px 8px }
+    h1 { font-size: 10px; letter-spacing: .1em }
+    h1 svg { width: 20px }
+    .actions { gap: 3px }
+    button, #pulse { width: 29px; height: 32px }
 }
 @media (max-height: 550px) {
     footer { bottom: 6px }
     p { display: none }
-    form { display: flex; padding: 8px 14px; gap: 14px; font-size: 12px }
-    #pulse { width: 80px }
-    input { margin-top: 0 }
+    form { padding: 8px 14px; gap: 8px 14px; font-size: 12px }
+    header { padding-block: 8px }
+    input[type=range] { margin-top: 0 }
+    fieldset { max-height: calc(100dvh - 76px); overflow-y: auto }
 }
-header { filter: grayscale(1) }
-body { background: #070707 }
+@media (max-height: 550px) and (min-width: 785px) {
+    form { display: flex }
 
+}

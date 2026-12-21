@@ -1,5 +1,8 @@
 const fragmentShader = /* glsl */ `
-uniform sampler2D artworkMap;
+uniform sampler2D silhouette;
+uniform float flowTime;
+uniform float fractals;
+uniform vec3 palette[6];
 
 uniform vec2 center;
 uniform float radius;
@@ -11,16 +14,19 @@ uniform float age;
 uniform vec2 pointer;
 uniform float focus;
 
+${noiseShader}
+${realityShader}
+
 // Reserve most of each spectral cycle for vermilion, amber and gold.
 vec3 spectrum(float phase) {
     float t = fract(phase);
-    vec3 light = vec3(1., .019, .012);
-    light = mix(light, vec3(1., .31, .013), smoothstep(.08, .34, t));
-    light = mix(light, vec3(1., .82, .19), smoothstep(.34, .54, t));
-    light = mix(light, vec3(1., .95, .62), smoothstep(.54, .63, t));
-    light = mix(light, vec3(.015, .74, 1.), smoothstep(.63, .72, t));
-    light = mix(light, vec3(.29, .08, .94), smoothstep(.72, .82, t));
-    return mix(light, vec3(1., .019, .012), smoothstep(.82, 1., t));
+    vec3 light = palette[0];
+    light = mix(light, palette[1], smoothstep(.08, .34, t));
+    light = mix(light, palette[2], smoothstep(.34, .54, t));
+    light = mix(light, palette[3], smoothstep(.54, .63, t));
+    light = mix(light, palette[4], smoothstep(.63, .72, t));
+    light = mix(light, palette[5], smoothstep(.72, .82, t));
+    return mix(light, palette[0], smoothstep(.82, 1., t));
 }
 
 // Fold successive translucent sheets around the rim. Their thin edges
@@ -67,48 +73,117 @@ vec3 corona(vec2 p, float edge, float energy) {
     return energy * (glow * 2.3 + rays * 1.35 + caustics(p, edge, time) * 2.1);
 }
 
+// Random angular sectors give each ray its own length and phase. The
+// distance to the line is measured in pixels to keep highlights pin-sharp.
+float rays(float angle, float r, float count, float offset, float time) {
+    float cell = (angle / 6.283185 + .5) * count + offset;
+    vec2 key = vec2(mod(floor(cell), count), count);
+    float seed = hash(key);
+    float axis = .18 + .64 * hash(key + 18.);
+    float pixels = abs(fract(cell) - axis) * r * radius * 6.283185 / count;
+    float width = max(.46, radius * .0024);
+    float line = exp(-pixels / width) + .08 * exp(-pixels / (width * 4.));
+    float flicker = .66 + .34 * sin(71. * seed + time * (1. + seed));
+    float outside = exp(-max(0., r - 1.) * (1.1 + 11. * (1. - seed)));
+    float inside = 1. - smoothstep(.13 + .38 * seed, .44 + .48 * seed, r);
+    float strength = .34 * inside + .46 * smoothstep(.82, 1., r) * outside;
+    return line * flicker * strength * seed * seed;
+}
+
+float lightField(vec2 p, float r, float angle, float time) {
+    float beams = rays(angle, r, 86., 0., time) + rays(angle, r, 147., .3, time);
+    beams += .62 * rays(angle, r, 351., .7, time);
+    float white = exp(-9.7 * r) * 1.32 + exp(-2.7 * r) * .7;
+    float rings = abs(fract((r - .031 + .004 * sin(8. * angle + time)) * 8.6) - .5);
+    float broken = .56 + .44 * sin(angle * 5. + r * 12. + time);
+    white += exp(-rings * 23.) * broken * (1. - smoothstep(.17, .54, r)) * .56;
+    float horizon = exp(-44. * abs(p.y + .475) - 3.7 * abs(p.x));
+    float ground = exp(-length(vec2(p.x * 3.7, (p.y + .47) * 12.)));
+    float cloud = mist(p * vec2(5., 11.) + time * .052);
+    white += (.48 + cloud) * ground * .57 + .19 * horizon;
+    white += .44 * cloud * smoothstep(.12, .71, -p.y) * exp(-2.2 * abs(p.x));
+
+    float edge = abs(r - 1.);
+    float cluster = noise2(p / max(.001, r) * 11. + .42 * time);
+    float rim = .19 * exp(-edge * 154.) + .38 * exp(-edge * 28.);
+    white += rim * (.12 + 1.64 * cluster * cluster);
+    white += (.28 + 1.8 * cluster) * beams;
+    // Localized impact points cast narrow fans through the shell.
+    float sector = angle * 5.092958;
+    float seed = hash(vec2(floor(sector), 21.));
+    float crossRay = abs(fract(sector) - .19 - .62 * seed) * .19635;
+    float distanceToSpark = length(vec2(crossRay, edge + .017 * sin(73. * seed + time)));
+    float flare = exp(-43. * distanceToSpark) + .19 * exp(-13. * distanceToSpark);
+    flare += exp(-crossRay * 430. - edge * (r < 1. ? 19. : 4.));
+    white += flare * (.54 + .46 * sin(56. * seed + time * 1.7));
+    return white;
+}
+
+float glass(vec3 point, float time) {
+    vec3 q = point * 9.;
+    q += .75 * sin(q.zxy + time) + .18 * sin(q.yzx * 3. - 2. * time);
+    float layer = sin(q.x) + cos(q.y) + sin(q.z);
+    float vein = exp(-abs(layer) * 24.);
+    float glow = exp(-abs(layer) * 3.4);
+    return .28 * vein + .085 * glow;
+}
+
+float figureMask(vec2 p) {
+    vec2 uv = vec2((p.x - .012) / .253 + .5, (p.y + .487) / .506);
+    return texture2D(silhouette, clamp(uv, .0, 1.)).a;
+}
+
 void main() {
     vec2 p = (gl_FragCoord.xy - center) / radius;
     float r = length(p);
+    float angle = atan(p.y, p.x);
     vec3 normal = vec3(p, sqrt(max(0., 1. - r*r)));
     float hover = focus * exp(-9. * dot(p - pointer, p - pointer));
     float front = length(normal - impact) - age * 1.34;
     float pulse = (exp(-115. * front * front) + .5 * exp(-28. * abs(front + .21))) * exp(-age);
-    float shell = smoothstep(.21, .47, r) * (1. - smoothstep(.95, 1.05, r));
+    float shell = smoothstep(.24, .58, r) * (1. - smoothstep(.99, 1.016, r));
+    float figure = figureMask(p);
+    float time = clockTime * .98;
+    float power = .45 + .85 * radiance;
+    vec2 source = p + vec2(-.009, .023) * (1. - smoothstep(.35, .91, r));
+    float field = lightField(source, length(source), atan(source.y, source.x), time);
+    float stars = dust(p * 8., .031, time) + .34 * dust(p * 32., .075, time);
+    float white = field * power + stars * (.53 + shell);
+    white += .028 + .31 * (pulse + hover) * exp(-abs(r - 1.));
+    vec3 color = vec3(white);
 
-    // Keep the silhouette still even when a pulse crosses the central light.
-    float figure = 1. - smoothstep(.105, .205, length(vec2(p.x, max(0., abs(p.y + .31) - .22))));
-    shell *= 1. - figure;
-    // Sample the artwork in its native proportions, including the long rays.
-    vec2 drift = .017 * pulse * shell * (p - impact.xy);
-    vec2 uv = vec2(.503, .545) + (p + drift) * vec2(.148, .2631);
-    vec2 margin = min(uv, 1. - uv);
-    float coverage = smoothstep(-.035, .035, min(margin.x, margin.y));
-    float base = mix(.027, texture2D(artworkMap, uv, -.45).r, coverage);
-    float blur = texture2D(artworkMap, uv, 2.2).r;
-    base = mix(base, .58 * blur, .62 * shell);
-    float glint = smoothstep(.015, .23, base - blur);
-    float halo = smoothstep(.25, .75, blur);
-    float strand = .24 * base + glint + .62 * halo;
-    float charge = pulse * 1.9 + hover * .9;
-    float light = charge * strand * (1. - figure);
-
-    // Flicker only where the art already contains outward streaks.
-    float angle = atan(p.y, p.x);
-    float sweep = .5 + .5 * sin(angle * 24. + 2. * sin(angle * 7.) - clockTime * 2.);
-    float rays = smoothstep(.89, 1.1, r) * coverage;
-    light += rays * (sweep * sweep + pulse) * radiance * (glint + .38 * base);
-    float exposure = 1. + (radiance - .65) * .64 * (1. - figure);
-    vec3 color = vec3(base * exposure + (1. - base) * (1. - exp(-light)));
+    if (r < 1.03) {
+        vec3 local = orientation * normal;
+        float fog = mist(local.xy * 4. + local.z * 2. + flowTime * .15);
+        float flakes = dust(local.xy * 76., .15, time);
+        float cracks = glass(local, flowTime) + .56 * glass(local * 2.7, -flowTime);
+        vec3 lace = filigree(local + .045 * sin(local.yzx * 5. + flowTime), flowTime);
+        float charge = .85 + pulse + hover;
+        vec3 fibers = mix(vec3(dot(lace, vec3(.333))), lace, dispersion);
+        color += shell * power * (.035 + .18 * fog + .65 * flakes + charge * (cracks + fibers * 1.31));
+    }
 
     if (dispersion > 0. && r > .24 && r < 2.7) {
         vec3 prism = corona(p, r - 1., radiance * radiance + hover + pulse);
         float fade = 1. - smoothstep(1.45, 2.7, r);
-        float amount = dispersion * smoothstep(.24, .65, r) * (1. - figure) * fade;
+        float amount = dispersion * smoothstep(.24, .65, r) * fade;
         vec3 tint = spectrum(.34 + .24 * sin(angle * 3. + clockTime * .29) - .6 * (r - 1.));
-        color *= mix(vec3(1.), tint, amount * .72 * (1. - smoothstep(.5, 1., base)));
+        color *= mix(vec3(1.), tint, amount * .72 * (1. - smoothstep(.5, 1., white)));
         color += (1. - color) * (1. - exp(-prism * amount));
     }
+    vec3 world = warp > 0. ? reality(p, r, hover) : panorama(p);
+    float reveal = smoothstep(.18, .58, r);
+    float transmission = mix(.36, .92, smoothstep(.73, 1.44, r));
+    vec2 screen = gl_FragCoord.xy / viewport;
+    float shade = smoothstep(0., .26, min(screen.y, 1. - screen.y));
+    world *= mix(.44, 1., shade);
+    color += max(vec3(0.), 1. - color) * world * transmission * reveal;
+
+    // Fill the backlit silhouette last so the core never washes out its profile.
+    float floorLight = smoothstep(.26, .49, -p.y);
+    float silhouetteTone = .25 + .21 * exp(-12. * r) + .33 * floorLight;
+    silhouetteTone += .095 * sin(121. * p.x + 11. * p.y) * smoothstep(.19, .43, -p.y);
+    color = mix(color, vec3(silhouetteTone), figure * (1. - .46 * floorLight));
     gl_FragColor = vec4(color, 1.);
 }
 `;

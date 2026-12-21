@@ -2,10 +2,28 @@ const canvas = document.querySelector('canvas');
 const form = document.querySelector('form');
 const play = document.querySelector('#play');
 const expand = document.querySelector('#expand');
+const picker = document.querySelector('#picker');
+const textures = new Map();
 const rotation = new THREE.Euler();
+const transform = new THREE.Matrix4();
+const baseSpectrum = [
+    new THREE.Color(1, .019, .012),
+    new THREE.Color(1, .31, .013),
+    new THREE.Color(1, .82, .19),
+    new THREE.Color(1, .95, .62),
+    new THREE.Color(.015, .74, 1),
+    new THREE.Color(.29, .08, .94)
+];
 const uniforms = {
     viewport: { value: new THREE.Vector2() },
-    artworkMap: { value: null },
+    silhouette: { value: createSilhouette() },
+    fractals: { value: 0 },
+    backgroundMap: { value: null },
+
+    voidScene: { value: false },
+    fractalSky: { value: false },
+    warp: { value: 0 },
+    palette: { value: baseSpectrum.map(color => color.clone()) },
     center: { value: new THREE.Vector2() },
     radius: { value: 1 },
     clockTime: { value: 0 },
@@ -15,6 +33,7 @@ const uniforms = {
     flowTime: { value: 0 },
     orientation: { value: new THREE.Matrix3() },
     impact: { value: new THREE.Vector3() },
+    rippleOrigin: { value: new THREE.Vector2() },
     age: { value: 10 },
     pointer: { value: new THREE.Vector2() },
     focus: { value: 0 }
@@ -40,14 +59,14 @@ function resize() {
     const top = document.querySelector('header').offsetHeight * .76;
     const bottom = document.querySelector('footer').offsetTop;
     const available = bottom - top;
-    const radius = Math.min(width * .35, height * .263, available * .405);
+    const radius = Math.min(width * .31, height * .263, available * .39);
     uniforms.radius.value = radius * scale;
     uniforms.center.value.set(width * scale / 2, (height - top - available / 2) * scale);
     render();
 }
 
 function render() {
-    uniforms.orientation.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(rotation));
+    uniforms.orientation.value.setFromMatrix4(transform.makeRotationFromEuler(rotation));
     renderer.render(scene, camera);
 }
 
@@ -66,13 +85,77 @@ function frame(now) {
     render();
 }
 
+function shiftHue(degrees) {
+    // Rotate the stops together to preserve the uneven widths of the gold and red bands.
+    const colors = uniforms.palette.value;
+    for (let i = 0; i < colors.length; i++) {
+        colors[i].copy(baseSpectrum[i]).offsetHSL(degrees / 360, 0, 0);
+    }
+    document.querySelector('#dispersion').style.filter = 'hue-rotate(' + degrees + 'deg)';
+}
+
 function syncSettings() {
     for (const input of form.querySelectorAll('input')) {
-        uniforms[input.id].value = input.valueAsNumber / 100;
-        input.style.setProperty('--value', input.value + '%');
-        input.previousElementSibling.value = input.value + '%';
+        const isHue = input.id === 'hue';
+        if (isHue) {
+            shiftHue(input.valueAsNumber);
+        } else {
+            uniforms[input.id].value = input.valueAsNumber / 100;
+            input.style.setProperty('--value', input.value + '%');
+        }
+        const value = input.value + (isHue ? '°' : '%');
+        input.previousElementSibling.value = value;
+        input.setAttribute('aria-valuetext', value);
     }
-    render();
+}
+
+function chooseBackground(input) {
+    const summary = picker.querySelector('summary');
+    input.checked = true;
+    summary.querySelector('span').textContent = input.parentElement.textContent;
+    summary.querySelector('i').style.backgroundImage = input.nextElementSibling.style.backgroundImage;
+    summary.setAttribute('aria-label', 'Background, ' + input.parentElement.textContent);
+    uniforms.fractalSky.value = input.value === 'fractal';
+    uniforms.voidScene.value = input.value === 'void';
+    uniforms.backgroundMap.value = textures.get(input.value) || textures.get('fractal');
+}
+
+function bindPicker() {
+    const summary = picker.querySelector('summary');
+    const thumbnails = {
+        void: 'radial-gradient(circle, white, #413e61 17%, #080716 42%, black)',
+        fractal: 'radial-gradient(circle at 26% 32%, #fffa97, #ed6426 12%, transparent 40%), linear-gradient(#196691, #92629d, #160432)'
+    };
+    for (const input of picker.querySelectorAll('input')) {
+        input.nextElementSibling.style.backgroundImage = thumbnails[input.value] || 'url("' + backgrounds[input.value] + '")';
+        input.onchange = () => {
+            chooseBackground(input);
+            render();
+        };
+        input.onclick = event => {
+            if (event.detail > 0) {
+                picker.open = false;
+                summary.focus({ preventScroll: true });
+            }
+        };
+    }
+    picker.onfocusout = event => {
+        if (event.relatedTarget && !picker.contains(event.relatedTarget)) {
+            picker.open = false;
+        }
+    };
+    picker.onkeydown = event => {
+        if (event.key === 'Escape' || (event.key === 'Enter' && event.target !== summary)) {
+            event.preventDefault();
+            picker.open = false;
+            summary.focus();
+        }
+    };
+    document.addEventListener('pointerdown', event => {
+        if (!picker.contains(event.target)) {
+            picker.open = false;
+        }
+    });
 }
 
 function setPaused(value) {
@@ -83,6 +166,7 @@ function setPaused(value) {
 }
 
 function pulse(x, y) {
+    uniforms.rippleOrigin.value.set(x, y);
     const impact = uniforms.impact.value;
     impact.set(x, y, Math.sqrt(Math.max(0, 1 - x*x - y*y))).normalize();
     uniforms.age.value = 0;
@@ -141,16 +225,22 @@ function bindGestures() {
 }
 
 function bindControls() {
-    form.oninput = syncSettings;
+    bindPicker();
+    form.oninput = () => {
+        syncSettings();
+        render();
+    };
     play.onclick = () => setPaused(!paused);
     document.querySelector('#pulse').onclick = () => pulse(0, 0);
     document.querySelector('#reset').onclick = () => {
         form.reset();
+        chooseBackground(picker.querySelector('input[checked]'));
         uniforms.clockTime.value = 0;
         uniforms.flowTime.value = 0;
         uniforms.age.value = 10;
         rotation.set(0, 0, 0);
         syncSettings();
+        render();
     };
     expand.hidden = !document.fullscreenEnabled;
     expand.onclick = () => {
@@ -169,9 +259,13 @@ function bindControls() {
 
 async function start() {
     renderer = new THREE.WebGLRenderer({ canvas });
-    const texture = await new THREE.TextureLoader().loadAsync(artwork);
-    texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
-    uniforms.artworkMap.value = texture;
+    const loader = new THREE.TextureLoader();
+    await Promise.all(Object.entries(backgrounds).map(async ([key, source]) => {
+        const texture = await loader.loadAsync(source);
+        texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
+        textures.set(key, texture);
+    }));
+    textures.set('fractal', createSky(renderer, camera).texture);
 
     const material = new THREE.ShaderMaterial({
         uniforms,
@@ -180,11 +274,13 @@ async function start() {
     });
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
     scene.add(createElectricShell(uniforms));
+    addFractalVault(scene, uniforms);
     bindControls();
     bindGestures();
     setPaused(paused);
-    resize();
+    chooseBackground(picker.querySelector('input:checked'));
     syncSettings();
+    resize();
     renderer.setAnimationLoop(frame);
 }
 
@@ -194,5 +290,3 @@ start().catch(error => {
     alert.hidden = false;
     alert.textContent = 'Could not start Prismatica. Check that WebGL 2 is enabled and reload.';
 });
-
-

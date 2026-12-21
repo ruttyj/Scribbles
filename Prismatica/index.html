@@ -7,8 +7,11 @@
     <link rel="stylesheet" href="style.css">
     <script defer src="../city-sim/three.js"></script>
     <script defer src="artwork.js"></script>
+    <script defer src="backgrounds.js"></script>
+    <script defer src="reality.js"></script>
     <script defer src="shader.js"></script>
     <script defer src="electric.js"></script>
+    <script defer src="vault.js"></script>
     <script defer src="scene.js"></script>
 </head>
 <body>
@@ -25,6 +28,24 @@
             Prismatica
         </h1>
         <div class="actions">
+            <details id="picker">
+                <summary title="Choose background">
+                    <i aria-hidden="true"></i>
+                    <span></span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </summary>
+                <fieldset>
+                    <legend>Background</legend>
+                    <label><input type="radio" name="background" value="fractal" checked><i aria-hidden="true"></i>Fractal sky</label>
+                    <label><input type="radio" name="background" value="lake"><i aria-hidden="true"></i>Alpine dusk</label>
+                    <label><input type="radio" name="background" value="city"><i aria-hidden="true"></i>Midnight city</label>
+                    <label><input type="radio" name="background" value="void"><i aria-hidden="true"></i>Void</label>
+                </fieldset>
+            </details>
+            <button type="button" id="pulse" title="Pulse" aria-label="Pulse">
+                <svg viewBox="0 0 24 24"><path d="M12 1Q13 11 23 12Q13 13 12 23Q11 13 1 12Q11 11 12 1Z" fill="currentColor"/></svg>
+                <span>Pulse</span>
+            </button>
             <button id="reset" aria-label="Reset settings" title="Reset settings">
                 <svg viewBox="0 0 24 24"><path d="M4 4v6h6 M4 10a8.2 8.2 0 1 1 .6 6"/></svg>
             </button>
@@ -39,24 +60,26 @@
     <footer>
         <p>Drag to rotate <span>✦</span> Tap to ripple</p>
         <form>
+            <label>Warp <output for="warp"></output>
+                <input id="warp" type="range" value="41">
+            </label>
             <label>Dispersion <output for="dispersion"></output>
-                <input id="dispersion" type="range" value="74">
+                <input id="dispersion" type="range" value="100">
+            </label>
+            <label>Hue shift <output for="hue"></output>
+                <input id="hue" type="range" value="0" max="360" aria-label="Dispersion hue shift">
             </label>
             <label>Radiance <output for="radiance"></output>
-                <input id="radiance" type="range" value="65">
+                <input id="radiance" type="range" value="87">
             </label>
             <label>Surface flow <output for="flow"></output>
-                <input id="flow" type="range" value="48">
+                <input id="flow" type="range" value="50">
             </label>
-            <button type="button" id="pulse">
-                <svg viewBox="0 0 24 24"><path d="M12 1Q13 11 23 12Q13 13 12 23Q11 13 1 12Q11 11 12 1Z" fill="currentColor"/></svg>
-                Pulse
-            </button>
+            <label>Fractals <output for="fractals"></output>
+                <input id="fractals" type="range" value="55">
+            </label>
         </form>
     </footer>
     <div role="alert" hidden></div>
 </body>
 </html>
-
-
-
