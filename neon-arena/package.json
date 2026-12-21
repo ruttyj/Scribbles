@@ -1,0 +1,17 @@
+{
+  "name": "neon-arena",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --minify --outfile=game.js"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "three": "^0.160.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

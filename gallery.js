@@ -55,6 +55,11 @@ window.scribbles = [
     "preview": "previews/Plasma-Orb.html.webp"
   },
   {
+    "path": "Prismatica/index.html",
+    "title": "Prismatica — Interactive Light Sphere",
+    "preview": "previews/Prismatica/index.html.webp"
+  },
+  {
     "path": "Unlock-Wave.html",
     "title": "Unlock Wave Card",
     "preview": "previews/Unlock-Wave.html.webp"
