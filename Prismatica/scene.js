@@ -1,9 +1,12 @@
 const canvas = document.querySelector('canvas');
 const form = document.querySelector('form');
+const sliders = document.querySelectorAll('input[type=range]');
 const play = document.querySelector('#play');
 const expand = document.querySelector('#expand');
 const picker = document.querySelector('#picker');
+const photoControl = document.querySelector('#photoControl');
 const textures = new Map();
+const styledPhotos = new Map();
 const rotation = new THREE.Euler();
 const transform = new THREE.Matrix4();
 const baseSpectrum = [
@@ -19,7 +22,9 @@ const uniforms = {
     silhouette: { value: createSilhouette() },
     fractals: { value: 0 },
     backgroundMap: { value: null },
-
+    styleMap: { value: null },
+    skyStyle: { value: 0 },
+    grayscale: { value: 0 },
     voidScene: { value: false },
     fractalSky: { value: false },
     warp: { value: 0 },
@@ -45,6 +50,7 @@ let hovering = false;
 let previousTime = 0;
 let renderer;
 const scene = new THREE.Scene();
+const grayscalePass = createGrayscalePass(uniforms.grayscale);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
 camera.position.z = 1;
 
@@ -56,17 +62,33 @@ function resize() {
     renderer.setSize(width, height, false);
 
     renderer.getDrawingBufferSize(uniforms.viewport.value);
+    layoutSphere();
+    render();
+}
+
+function layoutSphere() {
+    const { clientWidth: width, clientHeight: height } = canvas;
+    const scale = renderer.getPixelRatio();
     const top = document.querySelector('header').offsetHeight * .76;
     const bottom = document.querySelector('footer').offsetTop;
     const available = bottom - top;
     const radius = Math.min(width * .31, height * .263, available * .39);
     uniforms.radius.value = radius * scale;
     uniforms.center.value.set(width * scale / 2, (height - top - available / 2) * scale);
-    render();
 }
 
 function render() {
     uniforms.orientation.value.setFromMatrix4(transform.makeRotationFromEuler(rotation));
+    if (uniforms.grayscale.value > 0) {
+        const { target, screen } = grayscalePass;
+        const { x, y } = uniforms.viewport.value;
+        target.setSize(x, y);
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        renderer.render(screen, camera);
+        return;
+    }
     renderer.render(scene, camera);
 }
 
@@ -95,7 +117,7 @@ function shiftHue(degrees) {
 }
 
 function syncSettings() {
-    for (const input of form.querySelectorAll('input')) {
+    for (const input of sliders) {
         const isHue = input.id === 'hue';
         if (isHue) {
             shiftHue(input.valueAsNumber);
@@ -118,6 +140,14 @@ function chooseBackground(input) {
     uniforms.fractalSky.value = input.value === 'fractal';
     uniforms.voidScene.value = input.value === 'void';
     uniforms.backgroundMap.value = textures.get(input.value) || textures.get('fractal');
+    const photo = Object.hasOwn(backgrounds, input.value);
+    if (photo && !styledPhotos.has(input.value)) {
+        const target = renderBackground(renderer, camera, photoShader, uniforms.backgroundMap.value);
+        styledPhotos.set(input.value, target);
+    }
+    uniforms.styleMap.value = styledPhotos.get(input.value)?.texture ?? null;
+    photoControl.hidden = !photo;
+    layoutSphere();
 }
 
 function bindPicker() {
@@ -226,10 +256,12 @@ function bindGestures() {
 
 function bindControls() {
     bindPicker();
-    form.oninput = () => {
-        syncSettings();
-        render();
-    };
+    for (const input of sliders) {
+        input.oninput = () => {
+            syncSettings();
+            render();
+        };
+    }
     play.onclick = () => setPaused(!paused);
     document.querySelector('#pulse').onclick = () => pulse(0, 0);
     document.querySelector('#reset').onclick = () => {
@@ -265,7 +297,7 @@ async function start() {
         texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
         textures.set(key, texture);
     }));
-    textures.set('fractal', createSky(renderer, camera).texture);
+    textures.set('fractal', renderBackground(renderer, camera, skyShader).texture);
 
     const material = new THREE.ShaderMaterial({
         uniforms,

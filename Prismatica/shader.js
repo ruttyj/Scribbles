@@ -1,3 +1,24 @@
+// Desaturate after blending the glass, lightning and landscape. Applying
+// luminance before additive blending would change the brightness of flares.
+function createGrayscalePass(grayscale) {
+    const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+    const material = new THREE.ShaderMaterial({
+        uniforms: { colorFrame: { value: target.texture }, grayscale },
+        vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: /* glsl */ `
+            uniform sampler2D colorFrame;
+            uniform float grayscale;
+
+            void main() {
+                vec3 color = texelFetch(colorFrame, ivec2(gl_FragCoord.xy), 0).rgb;
+                float gray = dot(color, vec3(.2126, .7152, .0722));
+                gl_FragColor = vec4(mix(color, vec3(gray), grayscale), 1.);
+            }
+        `
+    });
+    return { target, screen: new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material) };
+}
+
 const fragmentShader = /* glsl */ `
 uniform sampler2D silhouette;
 uniform float flowTime;

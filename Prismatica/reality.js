@@ -5,20 +5,13 @@ uniform vec2 viewport;
 uniform vec2 rippleOrigin;
 uniform mat3 orientation;
 uniform sampler2D backgroundMap;
+uniform sampler2D styleMap;
+uniform float skyStyle;
 uniform bool fractalSky;
 uniform bool voidScene;
 uniform float warp;
 
-vec3 panorama(vec2 p) {
-    if (voidScene) {
-        return vec3(0.);
-    }
-    vec2 size = vec2(textureSize(backgroundMap, 0));
-    float scale = max(viewport.x / size.x, viewport.y / size.y);
-    vec2 crop = viewport / (size * scale);
-    vec2 uv = .5 + (center + p * radius - .5 * viewport) / (size * scale);
-    // Favor the sky in portrait artwork, keeping the sun above the sphere.
-    uv.y += (1. - crop.y) * .29;
+vec3 landscape(vec2 uv, vec2 size, vec2 p) {
     vec3 clean = texture2D(backgroundMap, uv).rgb;
     if (warp <= 0.) {
         return clean;
@@ -38,7 +31,32 @@ vec3 panorama(vec2 p) {
     vec3 tint = mix(vec3(.14, .68, 1.), vec3(1., .6, .25), smoothstep(.15, .6, brightness));
     vec3 painted = soft * (1. + .115 * silk) + tint * .58 * min(outline, .8);
     return mix(clean, painted, warp);
+}
 
+vec3 panorama(vec2 p) {
+    if (voidScene) {
+        return vec3(0.);
+    }
+    vec2 size = vec2(textureSize(backgroundMap, 0));
+    float scale = max(viewport.x / size.x, viewport.y / size.y);
+    vec2 crop = viewport / (size * scale);
+    vec2 uv = .5 + (center + p * radius - .5 * viewport) / (size * scale);
+    // Favor the sky in portrait artwork, keeping the sun above the sphere.
+    uv.y += (1. - crop.y) * .29;
+    if (fractalSky || skyStyle <= 0.) {
+        return landscape(uv, size, p);
+    }
+
+    // Keep the photo and its painted contours aligned at every blend level.
+    vec2 field = uv * size / size.y;
+    float t = clockTime * .17;
+    vec2 wind = vec2(noise2(field * 14. + t), noise2(field * 19. - t)) - .5;
+    vec2 eddy = vec2(noise2(field * 49. + wind * 3.), noise2(field * 44. - wind * 3.)) - .5;
+    uv += skyStyle * (.017 * wind + .006 * eddy) * size.y / size;
+    vec4 sky = texture2D(styleMap, uv);
+    float shimmer = .5 + .5 * sin(18. * field.x + 7. * field.y + 12. * wind.y - clockTime);
+    vec3 painted = sky.rgb + sky.a * (.09 + .34 * shimmer) * (sky.rgb + .18);
+    return mix(landscape(uv, size, p), painted, skyStyle);
 }
 
 // Small circles around the six opposing vertex pairs of an icosahedron.
@@ -140,6 +158,8 @@ vec3 reality(vec2 p, float r, float hover) {
     vec3 beyond = innerWorld(refracted, time);
     if (fractalSky) {
         scene += beyond * .68 * smoothstep(-.3, .4, .36 - p.y);
+    } else if (!voidScene) {
+        scene += beyond * (.49 * skyStyle) * smoothstep(-.3, .4, .36 - p.y);
     }
     vec3 rim = mix(vec3(.31, .88, 1.), vec3(1., .76, .34), .5 + .5 * sin(p.y * 4. + time));
     float thread = exp(-115. * abs(opening)) + .52 * exp(-134. * seam);

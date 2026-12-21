@@ -68,9 +68,7 @@ float dust(vec2 p, float size, float time) {
 }
 `;
 
-// A one-time render stores the high-frequency cloud detail. The animated
-// lens and the interlocking structures underneath it stay live.
-const skyShader = /* glsl */ `
+const cloudShader = /* glsl */ `
 ${noiseShader}
 varying vec2 coord;
 
@@ -78,6 +76,10 @@ float clouds(vec2 p) {
     vec2 wind = vec2(mist(p + 21.), mist(p - 8.));
     return mist(p + 1.4 * wind);
 }
+`;
+
+const skyShader = /* glsl */ `
+${cloudShader}
 
 void main() {
     vec2 p = (coord - .5) * vec2(3.2, 1.8);
@@ -105,8 +107,11 @@ void main() {
 }
 `;
 
-function createSky(renderer, camera) {
-    const target = new THREE.WebGLRenderTarget(1920, 1080, {
+// Bake the detailed cloud fields once at the source resolution. The live
+// shader can then warp the scene and vary the treatment without rebuilding it.
+function renderBackground(renderer, camera, fragmentShader, source) {
+    const { width, height } = source ? source.image : { width: 1920, height: 1080 };
+    const target = new THREE.WebGLRenderTarget(width, height, {
         depthBuffer: false,
         generateMipmaps: true,
         minFilter: THREE.LinearMipmapLinearFilter,
@@ -116,7 +121,8 @@ function createSky(renderer, camera) {
     const plane = new THREE.PlaneGeometry(2, 2);
     const material = new THREE.ShaderMaterial({
         vertexShader: 'varying vec2 coord; void main() { coord = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-        fragmentShader: skyShader
+        uniforms: source ? { photo: { value: source } } : {},
+        fragmentShader
     });
     renderer.setRenderTarget(target);
     renderer.render(new THREE.Mesh(plane, material), camera);

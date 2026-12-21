@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="style.css">
     <script defer src="../city-sim/three.js"></script>
     <script defer src="artwork.js"></script>
+    <script defer src="photo.js"></script>
     <script defer src="backgrounds.js"></script>
     <script defer src="reality.js"></script>
     <script defer src="shader.js"></script>
@@ -27,6 +28,14 @@
             </svg>
             Prismatica
         </h1>
+        <div class="filters">
+            <label title="Desaturate the entire scene">Grayscale <output for="grayscale"></output>
+                <input form="settings" id="grayscale" type="range" value="0">
+            </label>
+            <label id="photoControl" title="Blend the Fractal sky effect into the background image" hidden>Sky style <output for="skyStyle"></output>
+                <input form="settings" id="skyStyle" type="range" value="85">
+            </label>
+        </div>
         <div class="actions">
             <details id="picker">
                 <summary title="Choose background">
@@ -59,7 +68,7 @@
     </header>
     <footer>
         <p>Drag to rotate <span>✦</span> Tap to ripple</p>
-        <form>
+        <form id="settings">
             <label>Warp <output for="warp"></output>
                 <input id="warp" type="range" value="41">
             </label>
