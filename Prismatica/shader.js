@@ -1,16 +1,23 @@
-// Desaturate after blending the glass, lightning and landscape. Applying
-// luminance before additive blending would change the brightness of flares.
-function createGrayscalePass(grayscale) {
+// Adjust the finished image so glass, lightning and landscape share one tone curve.
+function createTonePass(grayscale, contrast) {
     const target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
     const material = new THREE.ShaderMaterial({
-        uniforms: { colorFrame: { value: target.texture }, grayscale },
+        uniforms: { colorFrame: { value: target.texture }, grayscale, contrast },
         vertexShader: 'void main() { gl_Position = vec4(position.xy, 0., 1.); }',
         fragmentShader: /* glsl */ `
             uniform sampler2D colorFrame;
             uniform float grayscale;
+            uniform float contrast;
 
             void main() {
                 vec3 color = texelFetch(colorFrame, ivec2(gl_FragCoord.xy), 0).rgb;
+                // The upper half of the slider doubles the midtone slope
+                // gradually, with a smooth rolloff at pure black and white.
+                vec3 dark = color * color;
+                vec3 bright = (1. - color) * (1. - color);
+                vec3 curve = dark / (dark + bright);
+                color = mix(vec3(.5), color, min(1., contrast));
+                color = mix(color, curve, max(0., contrast - 1.));
                 float gray = dot(color, vec3(.2126, .7152, .0722));
                 gl_FragColor = vec4(mix(color, vec3(gray), grayscale), 1.);
             }
@@ -50,17 +57,18 @@ vec3 spectrum(float phase) {
     return mix(light, palette[0], smoothstep(.82, 1., t));
 }
 
-// Fold successive translucent sheets around the rim. Their thin edges
-// overlap to form bright caustics while the space between stays clear.
-vec3 caustics(vec2 p, float edge, float time) {
-    vec2 q = p * 2.6;
+// Build the folds in the glass's local frame. Only the part extending
+// beyond the silhouette spreads out with distance from the sphere.
+vec3 caustics(vec3 point, float edge, float time) {
+    vec3 q = point * 2.6;
     vec3 sheets = vec3(0.);
-    float spread = .19 + .48 * dispersion;
+    float spread = max(0., edge) / (.19 + .48 * dispersion);
     for (int i = 0; i < 5; i++) {
         float layer = float(i);
-        q = mat2(.8, .6, -.6, .8) * q;
-        q += .64 * sin(q.yx * 1.7 + layer + time * vec2(.57, -.38));
-        float fold = edge / spread + .32 * sin(q.x + time) + .23 * cos(q.y * 1.8 - time);
+        q.xy = turn * q.xy;
+        q.yz = turn * q.yz;
+        q += .64 * sin(q.yzx * 1.7 + layer + time * vec3(.57, -.38, .43));
+        float fold = spread + .32 * sin(q.x + time) + .23 * cos(q.y * 1.8 - time);
         float lace = sin(q.x * 13. + sin(q.y * 7. + time)) * cos(q.y * 9. - time);
         float distanceToFold = abs(fold + .018 * lace);
         float thin = exp(-125. * distanceToFold);
@@ -68,30 +76,42 @@ vec3 caustics(vec2 p, float edge, float time) {
         float hue = .29 + .095 * layer + .31 * sin(q.y + layer) - .34 * fold;
         sheets += spectrum(hue) * (.64 * thin + (.36 + .14 * lace) * veil);
     }
-    return sheets;
+    return sheets * (.32 + .68 * smoothstep(-.48, 0., edge));
 }
 
-// Periodic angular harmonics meet seamlessly at the polar seam.
-float beam(float angle, float time) {
-    float fan = .5 + .5 * sin(19. * angle + 2. * sin(7. * angle + time));
-    float streak = .5 + .5 * sin(133. * angle + 3. * sin(29. * angle - time));
-    float filament = .5 + .5 * sin(431. * angle + sin(17. * angle + time));
-    return (.11 + 1.4 * fan * fan) * (.11 + pow(streak, 5.) + pow(filament, 14.) * .42);
+// Fade individual rays when they would merge into a broad bar or
+// become narrower than a pixel as the surface turns away.
+float streak(vec3 axis, vec3 tangent, vec3 frequency, float phase, float sharpness) {
+    float speed = abs(dot(tangent, frequency));
+    float line = .5 + .5 * sin(dot(axis, frequency) + phase);
+    float detail = smoothstep(8., 50., speed) * (1. - smoothstep(.68, 2.5, speed / radius));
+    return mix(.085, pow(line, sharpness), detail);
 }
 
-vec3 corona(vec2 p, float edge, float energy) {
-    float angle = atan(p.y, p.x);
-    float time = clockTime * .29;
-    float ripple = sin(13. * angle + time) * sin(5. * angle - time);
+float beam(vec3 axis, vec3 tangent, float time) {
+    float fan = .5 + .5 * sin(dot(axis, vec3(14., -12., 9.)) + 2. * sin(7. * axis.z + time));
+    float shaft = streak(axis, tangent, vec3(77., 107., -84.), 3. * sin(29. * axis.x - time), 6.);
+    float filament = streak(axis, tangent, vec3(-197., 159., 125.), sin(17. * axis.y + time), 11.);
+    return (.13 + 1.16 * fan * fan) * (.075 + shaft + filament * .49);
+}
+
+vec3 corona(vec3 point, vec3 tangent, float edge, float energy, out vec3 tint) {
+    // Inside the disk each ray meets the front hemisphere. Outside it,
+    // the nearest point on the limb supplies the outgoing spectrum.
+    vec3 n = point / max(1., 1. + edge);
+    float time = flowTime * .58;
+    float wave = sin(dot(n, vec3(.48, 4.2, 2.85)) + time + .8 * sin(4. * n.x + 3. * n.z - time));
+    float ripple = sin(dot(n, vec3(12., -5., 7.)) + time) * sin(dot(n, vec3(3., 5., -6.)) - time);
+    tint = spectrum(.34 + .24 * wave + .1 * ripple - .6 * max(0., edge));
     float band = (edge - .045 * ripple) / (.08 + .25 * dispersion);
-    float phase = .43 + .23 * sin(3. * angle + time) + .13 * ripple - .57 * band;
+    float phase = .43 + .28 * wave + .13 * ripple - .57 * band;
     vec3 glow = spectrum(phase) * exp(-2.6 * abs(band - .15));
     float split = dispersion * (.009 + .035 * abs(edge));
-    float direction = angle + .022 * sin(time + angle * 4.);
-    vec3 rays = spectrum(phase + .12) * beam(direction - split, time);
-    rays += spectrum(phase - .15) * beam(direction + split, time);
+    vec3 direction = n + .022 * wave * tangent;
+    vec3 rays = spectrum(phase + .12) * beam(direction - split * tangent, tangent, time);
+    rays += spectrum(phase - .15) * beam(direction + split * tangent, tangent, time);
     rays *= exp(-abs(edge) * (8. - radiance * 4.)) * smoothstep(-.18, .02, edge);
-    return energy * (glow * 2.3 + rays * 1.35 + caustics(p, edge, time) * 2.1);
+    return energy * (glow * 2.13 + rays * 1.23 + caustics(point, edge, time) * 1.98);
 }
 
 // Random angular sectors give each ray its own length and phase. The
@@ -157,8 +177,8 @@ float figureMask(vec2 p) {
 void main() {
     vec2 p = (gl_FragCoord.xy - center) / radius;
     float r = length(p);
-    float angle = atan(p.y, p.x);
     vec3 normal = vec3(p, sqrt(max(0., 1. - r*r)));
+    vec3 local = orientation * normal;
     float hover = focus * exp(-9. * dot(p - pointer, p - pointer));
     float front = length(normal - impact) - age * 1.34;
     float pulse = (exp(-115. * front * front) + .5 * exp(-28. * abs(front + .21))) * exp(-age);
@@ -174,7 +194,6 @@ void main() {
     vec3 color = vec3(white);
 
     if (r < 1.03) {
-        vec3 local = orientation * normal;
         float fog = mist(local.xy * 4. + local.z * 2. + flowTime * .15);
         float flakes = dust(local.xy * 76., .15, time);
         float cracks = glass(local, flowTime) + .56 * glass(local * 2.7, -flowTime);
@@ -185,10 +204,11 @@ void main() {
     }
 
     if (dispersion > 0. && r > .24 && r < 2.7) {
-        vec3 prism = corona(p, r - 1., radiance * radiance + hover + pulse);
+        vec3 tangent = orientation * vec3(-p.y, p.x, 0.) / r;
+        vec3 tint;
+        vec3 prism = corona(local, tangent, r - 1., radiance * radiance + hover + pulse, tint);
         float fade = 1. - smoothstep(1.45, 2.7, r);
         float amount = dispersion * smoothstep(.24, .65, r) * fade;
-        vec3 tint = spectrum(.34 + .24 * sin(angle * 3. + clockTime * .29) - .6 * (r - 1.));
         color *= mix(vec3(1.), tint, amount * .72 * (1. - smoothstep(.5, 1., white)));
         color += (1. - color) * (1. - exp(-prism * amount));
     }

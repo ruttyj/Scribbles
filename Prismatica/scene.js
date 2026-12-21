@@ -25,6 +25,7 @@ const uniforms = {
     styleMap: { value: null },
     skyStyle: { value: 0 },
     grayscale: { value: 0 },
+    contrast: { value: 1 },
     voidScene: { value: false },
     fractalSky: { value: false },
     warp: { value: 0 },
@@ -50,7 +51,7 @@ let hovering = false;
 let previousTime = 0;
 let renderer;
 const scene = new THREE.Scene();
-const grayscalePass = createGrayscalePass(uniforms.grayscale);
+const tonePass = createTonePass(uniforms.grayscale, uniforms.contrast);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
 camera.position.z = 1;
 
@@ -79,8 +80,8 @@ function layoutSphere() {
 
 function render() {
     uniforms.orientation.value.setFromMatrix4(transform.makeRotationFromEuler(rotation));
-    if (uniforms.grayscale.value > 0) {
-        const { target, screen } = grayscalePass;
+    if (uniforms.grayscale.value > 0 || uniforms.contrast.value !== 1) {
+        const { target, screen } = tonePass;
         const { x, y } = uniforms.viewport.value;
         target.setSize(x, y);
         renderer.setRenderTarget(target);
@@ -123,7 +124,7 @@ function syncSettings() {
             shiftHue(input.valueAsNumber);
         } else {
             uniforms[input.id].value = input.valueAsNumber / 100;
-            input.style.setProperty('--value', input.value + '%');
+            input.style.setProperty('--value', 100 * input.valueAsNumber / (input.max || 100) + '%');
         }
         const value = input.value + (isHue ? '°' : '%');
         input.previousElementSibling.value = value;
@@ -228,7 +229,7 @@ function bindGestures() {
         if (drag) {
             const delta = point.clone().sub(drag.start);
             drag.moved ||= delta.length() > .03;
-            rotation.x = drag.initial.x - delta.y;
+            rotation.x = drag.initial.x + delta.y;
             rotation.y = drag.initial.y - delta.x;
         }
         if (paused) {
