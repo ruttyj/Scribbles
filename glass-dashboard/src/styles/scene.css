@@ -1,0 +1,165 @@
+.scene {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background:
+        radial-gradient(60rem 46rem at calc(50% + 6rem) 34%, rgb(34 58 76 / 0.6), transparent 70%),
+        radial-gradient(50rem 40rem at calc(50% - 34rem) 96%, rgb(28 58 72 / 0.42), transparent 70%),
+        linear-gradient(180deg, #080f18 0%, #09131e 45%, #060b13 78%, #070e16 100%);
+}
+
+/* The off-camera lamp, top right. */
+.scene__beam {
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(26rem 24rem at calc(50% + 38rem) -4rem, rgb(178 210 224 / 0.6), rgb(150 186 202 / 0.24) 42%, transparent),
+        radial-gradient(72rem 58rem at calc(50% + 37rem) -4rem, rgb(88 124 144 / 0.55), rgb(66 98 118 / 0.2) 48%, transparent);
+}
+
+/* --- Thin geometry --------------------------------------- */
+
+.scene__line {
+    position: absolute;
+    left: calc(50% + var(--x));
+    top: var(--y);
+    width: var(--size);
+    height: var(--size);
+    border: 1px solid rgb(150 180 200 / 0.13);
+    border-radius: 3rem;
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.scene__line--upper {
+    --x: -26rem;
+    --y: -4%;
+    --size: 26rem;
+}
+
+.scene__line--lower {
+    --x: -30rem;
+    --y: 36%;
+    --size: 30rem;
+}
+
+.scene__line--corner {
+    --x: 38rem;
+    --y: 58%;
+    --size: 34rem;
+}
+
+.scene__dots {
+    position: absolute;
+    left: calc(50% - 28.6rem);
+    top: 18%;
+    width: 7rem;
+    height: 3.6rem;
+    background: radial-gradient(circle, rgb(150 190 205 / 0.34) 0.12rem, transparent 0.2rem) 0 0 / 0.9rem 0.9rem;
+    filter: blur(0.08rem);
+}
+
+/* --- Ghost panels ---------------------------------------- */
+
+.ghost {
+    position: absolute;
+    left: calc(50% + var(--x));
+    top: var(--y);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-evenly;
+    gap: 2.4rem;
+    padding: 2.6rem;
+    border: 0.25rem solid rgb(140 180 198 / 0.2);
+    border-radius: 2rem;
+    background: linear-gradient(140deg, rgb(70 105 124 / 0.2), rgb(20 34 46 / 0.24));
+    transform: translateX(-50%) perspective(90rem) rotateY(16deg);
+    filter: blur(0.42rem);
+    overflow: hidden;
+}
+
+.ghost__gauge {
+    flex: none;
+    align-self: center;
+    width: 10rem;
+    height: 10rem;
+    border-radius: 50%;
+    background: conic-gradient(rgb(104 196 206 / 0.62) 0 46%, rgb(120 150 165 / 0.16) 46%);
+    mask-image: radial-gradient(circle closest-side, transparent 76%, #000 78%);
+}
+
+.ghost__row {
+    flex: none;
+    height: 1rem;
+    border-radius: 0.5rem;
+    background:
+        radial-gradient(circle at 1.2rem 50%, rgb(230 180 130 / 0.7) 0.7rem, transparent 1rem),
+        linear-gradient(90deg, transparent 3.4rem, rgb(150 185 200 / 0.26) 3.4rem 80%, transparent 80%);
+}
+
+.ghost__row:nth-child(even) {
+    margin-right: 3rem;
+}
+
+/* --- Bokeh ----------------------------------------------- */
+
+.orb,
+.mote {
+    position: absolute;
+    left: calc(50% + var(--x));
+    top: var(--y);
+    border-radius: 50%;
+}
+
+.orb {
+    width: var(--size);
+    height: var(--size);
+    margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+    background: radial-gradient(circle closest-side, rgb(var(--tone)) 0, rgb(var(--tone) / 0.78) 52%, rgb(var(--tone) / 0.24) 74%, transparent);
+    animation: orb-drift var(--drift) ease-in-out infinite alternate;
+}
+
+.orb--cream {
+    --tone: 240 212 178;
+}
+
+.orb--amber {
+    --tone: 232 164 104;
+}
+
+.orb--cool {
+    --tone: 150 184 202;
+}
+
+.orb--teal {
+    --tone: 78 178 180;
+}
+
+.mote {
+    width: 0.4rem;
+    height: 0.4rem;
+    background: #e9b184;
+    box-shadow: 0 0 0.6rem 0.1rem rgb(233 160 110 / 0.5);
+    opacity: 0.7;
+}
+
+.scene__vignette {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(75% 70% at 50% 46%, transparent 55%, rgb(2 5 9 / 0.62));
+}
+
+@keyframes orb-drift {
+    from {
+        transform: translate(-0.9rem, 0.9rem);
+    }
+
+    to {
+        transform: translate(1.2rem, -1.4rem) scale(1.06);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .orb {
+        animation: none;
+    }
+}

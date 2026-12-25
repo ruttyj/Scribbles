@@ -1,0 +1,345 @@
+/* Registered so that the pointer light eases between values instead of jumping. */
+@property --tilt-x {
+    syntax: '<angle>';
+    inherits: true;
+    initial-value: 0deg;
+}
+
+@property --tilt-y {
+    syntax: '<angle>';
+    inherits: true;
+    initial-value: 0deg;
+}
+
+@property --light-x {
+    syntax: '<percentage>';
+    inherits: true;
+    initial-value: 50%;
+}
+
+@property --light-y {
+    syntax: '<percentage>';
+    inherits: true;
+    initial-value: 50%;
+}
+
+@property --lit {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+}
+
+/* --- Accents ---------------------------------------------- */
+
+/*
+ * --glow: the accent light        --hot: the same light where it nearly clips to white
+ * --smoke: tint of the lit half   --sheen: strength of the diagonal reflection
+ * --side: brightness of the slab's side wall
+ */
+.glass[data-accent='silver'] {
+    --glow: 206 222 236;
+    --hot: 255 255 255;
+    --spark: 255 226 184;
+    --smoke: 142 162 176;
+    --sheen: 0.32;
+    --side: 1;
+}
+
+.glass[data-accent='teal'] {
+    --glow: 72 218 208;
+    --hot: 206 255 248;
+    --spark: 94 234 212;
+    --smoke: 64 108 118;
+    --sheen: 0.17;
+    --side: 1;
+}
+
+.glass[data-accent='orange'] {
+    --glow: 255 128 70;
+    --hot: 255 222 204;
+    --spark: 255 132 72;
+    --smoke: 74 72 86;
+    --sheen: 0.12;
+    --side: 0.95;
+}
+
+.glass[data-accent='gold'] {
+    --glow: 226 180 96;
+    --hot: 255 240 204;
+    --spark: 255 200 104;
+    --smoke: 40 52 64;
+    --sheen: 0.05;
+    --side: 0.8;
+}
+
+/* --- Pose and layers -------------------------------------- */
+
+.glass {
+    --radius: 2.6rem;
+    --pane-edge: 150 182 200;
+    --pose: perspective(207rem) rotateX(calc(var(--rx) + var(--tilt-x))) rotateY(calc(var(--ry) + var(--tilt-y))) rotateZ(var(--rz));
+
+    position: relative;
+    left: var(--shift);
+    width: 46.3rem;
+    height: 18.6rem;
+    transition:
+        --tilt-x 0.35s ease-out,
+        --tilt-y 0.35s ease-out,
+        --light-x 0.18s ease-out,
+        --light-y 0.18s ease-out,
+        --lit 0.45s ease-out;
+}
+
+.glass__layer {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius);
+    transform: var(--pose) translateZ(var(--depth, 0rem));
+}
+
+/* Light and shadow the slab throws onto the scene. */
+.glass__spill {
+    --depth: -0.9rem;
+
+    box-shadow:
+        -0.5rem 0.5rem 1.4rem rgb(var(--glow) / calc(0.2 + var(--lit) * 0.16)),
+        -0.8rem 1rem 5rem rgb(var(--glow) / 0.12),
+        0 3.4rem 5rem 0.6rem rgb(0 0 0 / 0.6);
+}
+
+/* The second, darker sheet hanging behind. */
+.glass__pane {
+    --depth: -5.6rem;
+
+    inset: 0.8rem 2.2rem -0.8rem 0;
+    transform-origin: 23.15rem 8.5rem;
+    border: 0.22rem solid rgb(var(--pane-edge) / 0.24);
+    background: linear-gradient(200deg, rgb(20 30 40 / 0.3), rgb(86 108 124 / 0.12));
+    box-shadow:
+        inset 0.4rem -0.4rem 1.2rem rgb(var(--pane-edge) / 0.1),
+        0 0 1.4rem rgb(0 0 0 / 0.4);
+    backdrop-filter: blur(0.5rem);
+}
+
+/*
+ * The slab's side wall: a bright ring set just behind the face. The yaw exposes it along the left
+ * and bottom, and the face blurs the rest of it into a soft inner glow, as real edge-lit glass does.
+ */
+.glass__side,
+.glass__rim {
+    padding: var(--ring);
+    mask:
+        linear-gradient(#000 0 0) content-box exclude,
+        linear-gradient(#000 0 0);
+}
+
+.glass__side {
+    --depth: -0.45rem;
+    --ring: 0.7rem;
+
+    background:
+        linear-gradient(90deg, rgb(var(--hot) / 0.9), rgb(var(--glow) / 0.75) 2.5%, transparent 10%),
+        linear-gradient(0deg, rgb(var(--hot) / 0.8), rgb(var(--glow) / 0.6) 5%, transparent 14%),
+        rgb(var(--glow) / 0.13);
+    opacity: var(--side);
+}
+
+.glass__side--back {
+    --depth: -0.9rem;
+}
+
+.glass__face {
+    overflow: hidden;
+    background:
+        radial-gradient(90% 120% at 100% 0, rgb(var(--smoke) / 0.44), transparent 75%),
+        linear-gradient(100deg, rgb(13 19 28 / 0.58) 10%, rgb(var(--smoke) / 0.26) 100%);
+    box-shadow:
+        inset 0 0 0.5rem rgb(var(--glow) / 0.26),
+        inset 0.8rem -0.6rem 2.4rem rgb(var(--glow) / 0.17),
+        inset 0 0 6rem rgb(var(--glow) / 0.07);
+    backdrop-filter: blur(1.3rem) saturate(1.5);
+}
+
+/* --- Light on the face ------------------------------------ */
+
+.glass__sheen,
+.glass__pointer,
+.glass__rim {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+.glass__sheen {
+    background: linear-gradient(51.5deg, transparent 56%, rgb(225 240 250 / var(--sheen)) 58%, rgb(225 240 250 / calc(var(--sheen) * 0.3)) 82%, transparent);
+    mask-image: linear-gradient(180deg, #000 10%, transparent 88%);
+}
+
+.glass__pointer {
+    background:
+        radial-gradient(circle 9rem at var(--light-x) var(--light-y), rgb(var(--hot) / 0.34), rgb(var(--hot) / 0.1) 45%, transparent),
+        radial-gradient(circle 22rem at var(--light-x) var(--light-y), rgb(var(--glow) / 0.3), transparent);
+    mix-blend-mode: screen;
+    opacity: var(--lit);
+}
+
+.glass__rim {
+    --ring: 0.15rem;
+
+    background: conic-gradient(
+        from 0deg at 50% 50%,
+        rgb(var(--hot) / 0.5),
+        rgb(var(--glow) / 0.3) 14%,
+        rgb(var(--hot) / 0.55) 19%,
+        rgb(var(--glow) / 0.45) 30%,
+        rgb(var(--hot) / 0.95) 34%,
+        rgb(var(--glow) / 0.8) 42%,
+        rgb(var(--hot) / 0.9) 50%,
+        rgb(var(--glow) / 0.6) 62%,
+        rgb(var(--hot) / 0.95) 72%,
+        rgb(var(--glow) / 0.75) 78%,
+        rgb(var(--hot) / 0.6) 83%,
+        rgb(var(--glow) / 0.28) 92%,
+        rgb(var(--hot) / 0.5)
+    );
+}
+
+.glass__rim--pointer {
+    --ring: 0.24rem;
+
+    background: radial-gradient(circle 15rem at var(--light-x) var(--light-y), rgb(var(--hot)), rgb(var(--glow) / 0.7) 45%, transparent);
+    opacity: var(--lit);
+}
+
+.glass__arc {
+    position: absolute;
+    left: 2.1rem;
+    width: 1.25rem;
+    height: 1.25rem;
+    fill: rgb(var(--hot));
+    filter: drop-shadow(0 0 0.3rem rgb(var(--spark))) drop-shadow(0 0 0.8rem rgb(var(--spark) / 0.7));
+}
+
+.glass__arc--top {
+    top: 1.9rem;
+}
+
+.glass__arc--bottom {
+    bottom: 1.9rem;
+    transform: scaleY(-1);
+}
+
+/* --- Edge flares ------------------------------------------ */
+
+.glass__flares {
+    --depth: -0.4rem;
+
+    pointer-events: none;
+    mix-blend-mode: screen;
+}
+
+/* A zero-size anchor on the edge, turned so that its own x axis runs along that edge. */
+.flare {
+    position: absolute;
+    left: var(--at);
+    opacity: var(--strength);
+}
+
+.flare--top {
+    top: 0;
+}
+
+.flare--bottom {
+    top: 100%;
+}
+
+.flare--left {
+    left: 0;
+    top: var(--at);
+}
+
+.flare__bloom,
+.flare__streak,
+.flare__lens {
+    position: absolute;
+    left: calc(var(--width) / -2);
+    top: calc(var(--height) / -2);
+    width: var(--width);
+    height: var(--height);
+}
+
+.flare__bloom {
+    --width: calc(var(--length) * 1.15);
+    --height: 6.4rem;
+
+    background:
+        radial-gradient(closest-side, rgb(var(--spark) / 0.42), rgb(var(--spark) / 0.12) 45%, transparent),
+        radial-gradient(30% 26%, rgb(var(--spark) / 0.6), transparent);
+    animation: shimmer 5s ease-in-out infinite alternate;
+}
+
+.flare__streak {
+    --width: var(--length);
+    --height: 0.62rem;
+
+    background:
+        radial-gradient(22% 50%, #fff, rgb(var(--hot) / 0.9) 45%, transparent),
+        radial-gradient(closest-side, rgb(var(--hot)), rgb(var(--spark) / 0.75) 40%, transparent);
+    animation: glint 7s ease-in-out infinite alternate;
+}
+
+.flare--left .flare__bloom,
+.flare--left .flare__streak {
+    rotate: 90deg;
+}
+
+/* Lens streaks form in the camera, so they stay level however the card is posed. */
+.flare__lens {
+    --width: var(--lens);
+    --height: 0.26rem;
+
+    background: radial-gradient(closest-side, rgb(var(--hot)), rgb(var(--spark) / 0.6) 30%, transparent);
+    rotate: calc(var(--level) * -0.8);
+    animation: shimmer 6s ease-in-out infinite alternate-reverse;
+}
+
+/* Pulled outwards so that the streak fades before it reaches the text. */
+.flare--left .flare__lens {
+    left: calc(var(--width) * -0.72);
+}
+
+@keyframes shimmer {
+    from {
+        opacity: 0.72;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes glint {
+    from {
+        translate: -0.6rem 0;
+        opacity: 0.85;
+    }
+
+    to {
+        translate: 0.6rem 0;
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .glass {
+        transition: none;
+    }
+
+    .flare__bloom,
+    .flare__streak,
+    .flare__lens {
+        animation: none;
+    }
+}

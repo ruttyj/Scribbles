@@ -1502,8 +1502,31 @@ function emitCore(){
 }
 // The core itself: points spread evenly over a sphere in world space. Both hemispheres are drawn,
 // so the far side shows through the near side with real parallax.
-const shellCount=9000
-const shellVertex=`
+// The look follows an "amber sphere" style: a dense, fine grain lit by a slowly travelling light,
+// with a curved wake behind the light and a soft glow around the outline.
+const shellCount=24000
+// Shared by the grains and the halo. The light travels in view space, sweeping across the front of
+// the sphere and briefly round its back, so the lit side always shows; basis turns it into world space.
+const amberLight=`
+const vec3 grainBase=vec3(.03,.17,1.);
+const vec3 grainHighlight=vec3(.25,1.,.82);
+vec3 lightAt(float t){
+ float sweep=t*.23;
+ vec3 view=vec3(-.85*cos(sweep),.35+.3*sin(sweep*.61),.55+.45*sin(sweep));
+ return normalize(basis*view);
+}
+// Brightness ramp from unlit grain to white-hot: deep base, base, highlight, then near-white.
+vec3 grainRamp(float level){
+ vec3 dark=grainBase*.075;
+ vec3 mid=grainBase*.5;
+ vec3 lit=mix(grainBase,grainHighlight,.7);
+ vec3 white=mix(grainHighlight,vec3(1.),.85);
+ vec3 tone=mix(dark,mid,smoothstep(0.,.3,level));
+ tone=mix(tone,lit,smoothstep(.25,.65,level));
+ return mix(tone,white,smoothstep(.65,1.,level));
+}
+`
+const shellVertex=amberLight+`
 layout(location=0) in vec3 rest;  // Unit direction, in the shell's own turning frame.
 layout(location=1) in vec4 drift; // Offset from rest in shell radii, then glow left by the cursor.
 uniform vec4 core;
@@ -1520,21 +1543,33 @@ void main(){
  vec3 spot=turn*(dir*(1.+.014*swell+.008*(s-.5))+drift.xyz);
  vec3 view=camera(core.xyz+core.w*spot);
  gl_Position=projectPoint(view);
+
  // 1 on the hemisphere facing the camera, 0 on the far one.
- float facing=smoothstep(-.55,.75,dot(spot,normalize(eye-core.xyz)));
+ vec3 toEye=normalize(eye-core.xyz);
+ float facing=smoothstep(-.55,.75,dot(spot,toEye));
  float hot=pow(s,14.);
  float size=core.w*res.y/max(.1,view.z);
- gl_PointSize=clamp(size*(.018+.012*a+.04*hot)*mix(.72,1.,facing)*(1.+.35*drift.w),1.8,34.);
- // The hidden neural render still drives the colour, so pulses and model changes light the shell.
+ gl_PointSize=clamp(size*(.0065+.006*a+.02*hot)*mix(.75,1.,facing)*(1.+.6*drift.w),1.2,18.);
+
+ // Travelling light: a broad diffuse side, a white-hot spot, and a fainter wake where the light was.
+ vec3 normal=normalize(spot);
+ float diffuse=dot(normal,lightAt(time));
+ float wake=smoothstep(.35,.95,dot(normal,lightAt(time-2.6)));
+ float rim=pow(1.-abs(dot(normal,toEye)),3.);
+ float level=.2+.5*smoothstep(-.3,1.,diffuse)+.45*pow(max(diffuse,0.),5.)+.18*wake+.3*rim*smoothstep(-.2,.6,diffuse);
+
+ // The hidden neural render still drives the brightness, so pulses and model changes light the shell.
  vec2 disc=(spot*basis).xy;
  vec3 signal=textureLod(neural,.5+disc*vec2(.467,-.467),0.).rgb;
- float patches=.5+.5*sin(dir.x*4.+2.*sin(dir.y*3.))*sin(dir.z*4.+dir.y*2.);
- vec3 tint=mix(vec3(.02,.3,.85),vec3(.1,.85,1.),patches);
- tint=mix(tint,vec3(.75,1.,1.),hot);
- tint=mix(tint,vec3(1.,.5,.16),step(.965,b));
- tint=mix(tint,vec3(.7,1.,1.),.45*drift.w);
+ level+=.3*dot(signal,vec3(.33));
+ // Uneven grains: most are dim, a few sparkle.
+ float grain=.35+.65*a*a+1.2*hot;
+ level=min(1.,level*(.75+.5*a)+.35*hot+.6*drift.w);
+
+ vec3 tint=grainRamp(level);
+ tint=mix(tint,vec3(1.,.6,.25),.6*step(.985,b));
  float twinkle=.75+.25*sin(time*(1.+2.*a)+id);
- radiance=tint*(.3+.5*patches+.9*hot+.45*dot(signal,vec3(.33)))*mix(.12,.85,facing)*twinkle*energy*(1.+1.1*drift.w);
+ radiance=tint*grain*(.8+2.6*level)*mix(.3,1.,facing)*twinkle*energy*(1.+1.1*drift.w);
  radiance*=smoothstep(.1,.5,view.z);
 }`
 const shellLight=`
@@ -1542,13 +1577,61 @@ in vec3 radiance;
 void main(){
  vec2 p=gl_PointCoord*2.-1.;
  float r=dot(p,p);
- if(r>1.)discard;
- if(gl_FragCoord.z>texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r)discard;
+ if(r>1.){
+  discard;
+ }
+ if(gl_FragCoord.z>texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r){
+  discard;
+ }
  // Always the front layer: the far hemisphere must not be dimmed along with the scene behind.
+ // A hard bright centre with only a thin fringe keeps each grain crisp.
  behind=vec4(0.,0.,0.,1.);
- ahead=vec4(radiance*(.55*exp(-5.*r)+1.3*exp(-22.*r))*(1.-r),1.);
+ ahead=vec4(radiance*(.3*exp(-6.*r)+1.6*exp(-30.*r))*(1.-r),1.);
 }`
 const shell=program(shellVertex,layers+shellLight)
+// The soft glow around the sphere: one billboard, brightest just outside the outline on the lit side.
+const HALO_EXTENT=2.4
+const haloVertex=amberLight+`
+uniform vec4 core;
+uniform float energy;
+out vec2 spot;
+flat out vec2 lightSide;
+flat out float strength;
+void main(){
+ vec3 view=camera(core.xyz);
+ spot=vec2(gl_VertexID%2,gl_VertexID/2)*2.-1.;
+ view.xy+=spot*${HALO_EXTENT}*core.w;
+ gl_Position=projectPoint(view);
+ // Where the light sits across the disc, as seen from the camera.
+ lightSide=(lightAt(time)*basis).xy;
+ strength=energy*smoothstep(.3,1.2,view.z);
+ if(view.z<.1){
+  gl_Position=vec4(2.,2.,2.,1.);
+ }
+}`
+const haloLight=amberLight+`
+in vec2 spot;
+flat in vec2 lightSide;
+flat in float strength;
+void main(){
+ if(gl_FragCoord.z>texelFetch(orbDepth,ivec2(gl_FragCoord.xy),0).r){
+  discard;
+ }
+ // Distance from the centre in sphere radii.
+ float d=length(spot)*${HALO_EXTENT.toFixed(2)};
+ if(d>${HALO_EXTENT.toFixed(2)}){
+  discard;
+ }
+ vec2 outward=d>.001?spot/length(spot):vec2(0.);
+ float towardLight=.25+.75*max(0.,dot(outward,lightSide)/max(.2,length(lightSide)));
+ float outside=exp(-2.6*max(0.,d-.97))*smoothstep(${HALO_EXTENT.toFixed(2)},1.4,d);
+ // Inside the outline: a faint haze over the lit part, so the grain sits in light rather than void.
+ float haze=.35*smoothstep(1.,.6,d)*sq(max(0.,dot(spot*${HALO_EXTENT.toFixed(2)},lightSide)));
+ vec3 glow=grainRamp(.55)*(.6*outside*towardLight+.2*haze);
+ behind=vec4(0.,0.,0.,1.);
+ ahead=vec4(glow*strength,1.);
+}`
+const halo=program(haloVertex,layers+haloLight)
 // With the HUD on, the shell sits inside the reticle ring.
 function shellRadius(){
  return orbs[coreIndex].radius*(hudEnabled?.84:1)
@@ -1759,7 +1842,12 @@ function punchShell(e){
  }
 }
 function drawShell(){
- if(!sphereVisible||!sourceCanvas)return
+ if(!sphereVisible||!sourceCanvas){
+  return
+ }
+
+ setCoreSpace(halo())
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
  setCoreSpace(shell())
  gl.bindVertexArray(shellVao)
  gl.drawArrays(gl.POINTS,0,shellCount)

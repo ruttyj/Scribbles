@@ -1,0 +1,84 @@
+/*
+ * The composition is drawn in reference-image pixels: 1rem is 10 of them. Scaling the root font
+ * size therefore scales everything together, to fit the window height, and the width on phones.
+ * Very short windows stop shrinking and scroll instead.
+ */
+:root {
+    --unit: min(calc(100vw / 430), clamp(0.8px, calc(100svh / 1240), 1.5px));
+
+    font-size: calc(var(--unit) * 10);
+    color-scheme: dark;
+    background: #05090d;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    overflow-x: hidden;
+    font-family: 'Inter Variable', Inter, 'Segoe UI', system-ui, sans-serif;
+    color: #f4f7fa;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+p {
+    margin: 0;
+    font-weight: inherit;
+}
+
+.stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100svh;
+    padding: 6rem 0 5rem;
+    overflow: hidden;
+}
+
+.stack {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3.6rem;
+}
+
+/* The bottom card's faint reflection in the dark floor. */
+.stack::after {
+    content: '';
+    position: absolute;
+    left: 2.5rem;
+    top: calc(100% + 1.5rem);
+    width: 46.3rem;
+    height: 14rem;
+    border: 0.3rem solid rgb(226 196 140 / 0.5);
+    border-radius: 2.6rem;
+    background: rgb(120 140 156 / 0.22);
+    transform: perspective(207rem) rotateY(36.7deg) rotateZ(-4.3deg);
+    mask-image: linear-gradient(180deg, #000, transparent 85%);
+    filter: blur(0.5rem);
+    opacity: 0.3;
+}
+
+.headline {
+    position: relative;
+    margin-top: 10.5rem;
+    font-family: Belleza, Optima, Candara, 'Segoe UI Light', sans-serif;
+    font-size: 5.4rem;
+    line-height: 1.09;
+    text-align: center;
+    text-transform: uppercase;
+    color: #f6f7f9;
+    text-shadow: 0 0 2.4rem rgb(190 215 235 / 0.28);
+}
+
+.headline span {
+    display: block;
+}
