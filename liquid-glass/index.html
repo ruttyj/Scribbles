@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Liquid glass and frosted blur, side by side</title>
+<title>Frosted blur, liquid glass and both combined, side by side</title>
 <style>
 * {
     box-sizing: border-box;
@@ -65,6 +65,7 @@ button {
 
 .glass::before,
 .glass::after,
+.glass__frost,
 .glass__fill {
     content: '';
     position: absolute;
@@ -74,10 +75,10 @@ button {
     pointer-events: none;
 }
 
-/* What every browser gets, and all that Safari and Firefox get. */
+/* What every browser gets, and all that Safari and Firefox get. Only the combined kit sets --blur. */
 .glass::before {
-    -webkit-backdrop-filter: blur(18px) saturate(1.7);
-    backdrop-filter: blur(18px) saturate(1.7);
+    -webkit-backdrop-filter: blur(var(--blur, 18px)) saturate(1.7);
+    backdrop-filter: blur(var(--blur, 18px)) saturate(1.7);
 }
 
 /* Two fills that cross-fade, so that a change of tone animates opacity and repaints nothing. */
@@ -133,7 +134,11 @@ button {
     background: linear-gradient(rgb(8 10 20 / 0.5), rgb(8 10 20 / 0.54));
 }
 
-.glass--liquid > .glass__fill--light {
+/*
+ * The combined kit is meant to look fogged, so it keeps the whiter tint of the frosted one. :where() adds
+ * no weight, or this would win over the solid tint for reduced transparency.
+ */
+.glass--liquid:where(:not(.kit--combined *)) > .glass__fill--light {
     background: rgb(255 255 255 / 0.44);
 }
 
@@ -152,7 +157,9 @@ button {
 
 .glass--liquid::after {
     z-index: 1;
-    background: var(--rim-light) center / 100% 100% no-repeat;
+    /* Some browsers only draw a border-image where there is a border. */
+    border: 1px solid transparent;
+    border-image: var(--rim-light);
     box-shadow: var(--shadow);
 }
 
@@ -164,8 +171,8 @@ button {
 /* Where nothing can bend, a clear lens is better left nearly clear than fogged up. */
 .loupe::before,
 .glass--liquid.slider__thumb::before {
-    -webkit-backdrop-filter: blur(1.5px) brightness(1.08);
-    backdrop-filter: blur(1.5px) brightness(1.08);
+    -webkit-backdrop-filter: blur(var(--blur, 1.5px)) brightness(1.08);
+    backdrop-filter: blur(var(--blur, 1.5px)) brightness(1.08);
 }
 
 /*
@@ -180,14 +187,22 @@ button {
     backdrop-filter: var(--bend) saturate(var(--vivid, 1.45));
 }
 
+/* Blurs what ::before has already bent. The mask keeps the rim sharp, or the bend would not show. */
+.can-bend .glass__frost {
+    backdrop-filter: blur(var(--blur));
+    -webkit-mask: var(--middle) center / 100% 100% no-repeat;
+    mask: var(--middle) center / 100% 100% no-repeat;
+}
+
 /* --- Page behind the glass -------------------------------- */
 
 .page {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, 1fr);
 }
 
-.page__half {
+.page__column {
+    container-type: inline-size;
     overflow: hidden;
 }
 
@@ -195,9 +210,12 @@ button {
     min-height: 100vh;
 }
 
-/* On the whole column, because a picture per section would show a cut between them. */
-.page__half:has(> .blossom) {
-    background: var(--blossom) top left / 100% auto;
+/*
+ * On the whole column, because a picture per section would show a cut between them. At least half a
+ * window wide, because smaller flowers hide the bend.
+ */
+.page__column:has(> .blossom) {
+    background: var(--blossom) top left / max(100%, 50vw) auto;
 }
 
 .blossom h2 {
@@ -205,13 +223,13 @@ button {
     padding: 34vh 0 0;
     text-align: center;
     color: #fff;
-    font: 600 clamp(4rem, 9vw, 13rem) / 0.9 var(--serif);
+    font: 600 clamp(4rem, 18cqw, 13rem) / 0.9 var(--serif);
     letter-spacing: -0.03em;
     text-shadow: 0 0.2rem 2.4rem rgb(60 10 50 / 0.45);
 }
 
 .article {
-    padding: 9vh 3.4vw;
+    padding: 9vh 6.8cqw;
     background: #fbfaf7;
     color: #14151a;
     font: 1.12rem / 1.6 var(--serif);
@@ -224,7 +242,7 @@ button {
 
 .article h2 {
     margin: 0 0 1.6rem;
-    font: 700 clamp(2.6rem, 4.9vw, 6.4rem) / 0.98 var(--serif);
+    font: 700 clamp(2.6rem, 9.8cqw, 6.4rem) / 0.98 var(--serif);
     letter-spacing: -0.03em;
 }
 
@@ -235,7 +253,7 @@ button {
 
 .article p {
     margin: 0 0 1.1rem;
-    columns: 2;
+    columns: 2 15rem;
     column-gap: 2rem;
 }
 
@@ -275,7 +293,7 @@ button {
 
 .ruled b {
     color: #ffb703;
-    font: 800 min(34vw, 70vh) / 0.8 var(--sans);
+    font: 800 min(68cqw, 70vh) / 0.8 var(--sans);
     letter-spacing: -0.08em;
 }
 
@@ -285,12 +303,13 @@ button {
 
 /* --- Overlay ---------------------------------------------- */
 
+/* No padding at the sides, so that its columns line up with the page's. */
 .overlay {
     position: fixed;
     inset: 0;
     display: grid;
-    grid-template: 'bar bar' auto 'frosted liquid' 1fr '. .' auto / 1fr 1fr;
-    padding: 18px;
+    grid-template: 'bar bar bar' auto 'frosted liquid combined' 1fr '. . .' auto / 1fr 1fr 1fr;
+    padding: 18px 0;
     pointer-events: none;
 }
 
@@ -307,6 +326,7 @@ button {
     align-items: center;
     gap: 6px;
     height: 54px;
+    margin: 0 18px;
     padding: 0 8px;
     font-size: 15px;
     font-weight: 600;
@@ -318,14 +338,14 @@ button {
     border-radius: 19px;
 }
 
-.bar__slider {
+.setting {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 0 8px;
 }
 
-.bar__slider input {
+.setting input {
     width: 96px;
     margin: 0;
     accent-color: #0a84ff;
@@ -339,12 +359,13 @@ button {
     opacity: 0.25;
 }
 
+/* 64px apart at least, or a rim would pull in the glass next to it. */
 .kit {
     align-self: center;
     justify-self: center;
     display: grid;
     gap: 18px;
-    width: 400px;
+    width: min(400px, 100% - 64px);
 }
 
 .kit--frosted {
@@ -355,9 +376,13 @@ button {
     grid-area: liquid;
 }
 
+.kit--combined {
+    grid-area: combined;
+}
+
 /* Along the bottom, clear of the headline and too far off to show up inside a rim. */
 .kit__name {
-    justify-self: center;
+    place-self: end center;
     margin: 0;
     padding: 5px 14px;
     border-radius: 14px;
@@ -365,6 +390,26 @@ button {
     color: #fff;
     font-size: 14px;
     font-weight: 600;
+}
+
+.kit__name--combined {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 2px 6px;
+    padding-right: 6px;
+    pointer-events: auto;
+}
+
+.kit__name input {
+    width: 140px;
+}
+
+/* As wide as its longest value, or the slider would shift under the pointer. */
+.kit__name output {
+    width: 50px;
+    font-variant-numeric: tabular-nums;
 }
 
 /* --- Controls --------------------------------------------- */
@@ -472,11 +517,10 @@ button {
     --radius: 21px;
 
     position: absolute;
-    left: 0;
+    left: calc((100% - 68px) * var(--level));
     top: 1px;
     width: 68px;
     height: 42px;
-    transform: translateX(calc((388px - 68px) * var(--level)));
 }
 
 .overlay .slider__thumb {
@@ -591,6 +635,16 @@ button {
     will-change: transform;
 }
 
+/* Small where the full size would have to start on top of a kit. */
+@media (max-width: 1800px) and (max-height: 895px) {
+    .loupe {
+        --radius: 50px;
+
+        width: 134px;
+        height: 100px;
+    }
+}
+
 .loupe:active {
     cursor: grabbing;
 }
@@ -602,14 +656,14 @@ button {
         grid-template-columns: 1fr;
     }
 
-    .page__half + .page__half,
-    .kit--frosted,
-    .kit__name--frosted {
+    .page__column + .page__column,
+    .kit:not(.kit--combined),
+    .kit__name:not(.kit__name--combined) {
         display: none;
     }
 
     .overlay {
-        grid-template: 'bar' auto 'liquid' 1fr '.' auto / 1fr;
+        grid-template: 'bar' auto 'combined' 1fr '.' auto / 1fr;
     }
 
     .bar {
@@ -622,17 +676,14 @@ button {
     .bar__gap {
         display: none;
     }
-
-    .kit {
-        width: min(400px, 100%);
-    }
 }
 
 /* --- Preferences ------------------------------------------ */
 
 /* Nearly solid, and no filter at all, as Apple's own Reduce Transparency does. */
 @media (prefers-reduced-transparency: reduce) {
-    .glass::before {
+    .glass::before,
+    .glass__frost {
         -webkit-backdrop-filter: none !important;
         backdrop-filter: none !important;
     }
@@ -675,6 +726,7 @@ button {
 <body>
 <main class="page" id="page"></main>
 
+<!-- autocomplete="off" on every slider, or browsers bring back its old position without telling the page. -->
 <div class="overlay">
     <header class="bar glass glass--liquid" data-optics="pill">
         <button data-page="blossom">Blossom</button>
@@ -684,19 +736,28 @@ button {
         <button id="fringe" aria-pressed="false">Colour fringe</button>
         <button id="drift" aria-pressed="false">Drift</button>
         <span class="bar__gap"></span>
-        <label class="bar__slider">Bend <input type="range" id="strength" min="0" max="1.5" step="0.05"></label>
-        <label class="bar__slider">Frost <input type="range" id="frost" min="0" max="4" step="0.05"></label>
+        <label class="setting">Bend <input type="range" autocomplete="off" id="strength" min="0" max="1.5" step="0.05"></label>
+        <label class="setting">Frost <input type="range" autocomplete="off" id="frost" min="0" max="4" step="0.05"></label>
     </header>
     <section class="kit kit--frosted" aria-label="Plain frosted blur"></section>
     <section class="kit kit--liquid" aria-label="Liquid glass"></section>
-    <p class="kit__name kit__name--frosted">Frosted blur</p>
+    <section class="kit kit--combined" aria-label="Frosted blur and liquid glass combined"></section>
+    <p class="kit__name">Frosted blur</p>
     <p class="kit__name" id="liquid-name">Liquid glass</p>
+    <div class="kit__name kit__name--combined">
+        <span id="combined-name">Combined</span>
+        <span class="setting">
+            <label for="blur">Blur</label>
+            <input type="range" autocomplete="off" id="blur" min="0" max="18" step="0.5" value="12">
+            <output id="blur-value" for="blur"></output>
+        </span>
+    </div>
 </div>
 
 <div class="loupe glass glass--liquid" data-optics="loupe" id="loupe" tabindex="0" role="group"
      aria-label="Glass lens. Drag it, or move it with the arrow keys."></div>
 
-<!-- The same controls for both halves, so that the material is the only difference. -->
+<!-- The same controls in every column, so that the material is the only difference. -->
 <template id="kit">
     <div class="player glass" data-optics="panel">
         <div class="player__track">
@@ -714,7 +775,7 @@ button {
     </div>
     <div class="slider" style="--level: 0.62">
         <div class="slider__rail"><div class="slider__level"></div></div>
-        <input type="range" min="0" max="1" step="0.001" value="0.62" aria-label="Volume">
+        <input type="range" autocomplete="off" min="0" max="1" step="0.001" value="0.62" aria-label="Volume">
         <div class="slider__thumb glass" data-optics="thumb"></div>
     </div>
     <nav class="tabs glass" data-optics="pill" aria-label="Sections">
@@ -873,7 +934,8 @@ function paint({ width, height }, margin, density, shade) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.round((width + margin * 2) * density);
     canvas.height = Math.round((height + margin * 2) * density);
-    const context = canvas.getContext('2d');
+    // Kept off the GPU, because it is read straight back.
+    const context = canvas.getContext('2d', { willReadFrequently: true });
     const image = context.createImageData(canvas.width, canvas.height);
 
     for (let row = 0; row < canvas.height; row += 1) {
@@ -905,14 +967,21 @@ function paintDisplacementMap(shape) {
 /** Direction to the light on screen: up and to the left. */
 const LIGHT = { x: -0.5, y: -0.866 };
 
+/** How many pixels the light picture has per px. Two keep it sharp on dense screens as well. */
+const LIGHT_DENSITY = 2;
+
 /**
  * Light and shade on the rim, in one picture. Light: a hairline all round, brightest where the
  * edge faces the light and, weaker, on the far side where that light leaves the glass. Shade: a
  * thin darker line just inside it, which is what shows the edge on white paper. It fades within a
  * few px, because a wide shade turns glass into grey plastic.
+ *
+ * Along a straight edge all this stays the same. So the picture holds just the four corners, `corner`
+ * px large, with 1 px between them for border-image to stretch, and glass of any size can share it.
  */
-function paintRimLight(shape) {
-    return paint(shape, 0, 2, (x, y) => {
+function paintRimLight({ radius, rim, corner }) {
+    const shape = { width: corner * 2 + 1, height: corner * 2 + 1, radius, rim };
+    return paint(shape, 0, LIGHT_DENSITY, (x, y) => {
         const edge = nearestEdge(x, y, shape);
         const depth = Math.max(edge.distance, 0);
         const facing = -(edge.inX * LIGHT.x + edge.inY * LIGHT.y);
@@ -930,7 +999,9 @@ function paintRimLight(shape) {
         const white = clamp(light, 0, 1);
         const alpha = white + clamp(shade, 0, 1) * (1 - white);
         const grey = alpha > 0 ? (white / alpha) * 255 : 0;
-        return [grey, grey, grey, alpha * 255];
+        // Browsers cut off a background along rounded corners, but not a border-image.
+        const inside = clamp(edge.distance * LIGHT_DENSITY + 0.5, 0, 1);
+        return [grey, grey, grey, alpha * inside * 255];
     });
 }
 
@@ -1041,8 +1112,8 @@ function buildFilter(id, shape, middle) {
 /** One entry per distinct shape, so that ten equal buttons share one map. */
 const lensCache = new Map();
 
-/** The light on a rim does not depend on how strongly it bends, so it outlives a change of strength. */
-const lightCache = new Map();
+/** Light and mask do not depend on how strongly the glass bends, so they outlive a change of strength. */
+const pictureCache = new Map();
 
 /** How many lenses were made so far, for their ids. */
 let lensCount = 0;
@@ -1058,14 +1129,29 @@ function lensStore() {
     return store;
 }
 
-/** Returns the light picture and the middle mask for a shape, making them the first time. */
-function lightFor({ width, height, radius, rim }) {
-    const key = [width, height, radius, rim].join('-');
-    if (!lightCache.has(key)) {
-        const shape = { width, height, radius, rim };
-        lightCache.set(key, { rimLight: paintRimLight(shape), middle: paintMiddleMask(shape) });
+/** Returns the rim light or the middle mask for a shape, painting it the first time. */
+function pictureFor(paintPicture, shape) {
+    const key = [paintPicture.name, ...Object.values(shape)].join('-');
+    if (!pictureCache.has(key)) {
+        pictureCache.set(key, paintPicture(shape));
     }
-    return lightCache.get(key);
+    return pictureCache.get(key);
+}
+
+/**
+ * Returns the light on the rim as a value for border-image.
+ *
+ * shortcut: on glass scaled with `transform`, the bright line has a slightly darker pixel at each end of a
+ * corner, because the pieces then meet between two pixels. If that ever shows, paint the light in one piece.
+ */
+function rimLightFor({ width, height, radius, rim }) {
+    // All of the rounding, and as far in as anything can be seen: the glow fades within 1.2 rims, the shade
+    // within 20 px. At most half the glass, because CSS would shrink larger corners.
+    const needed = Math.ceil(Math.max(radius, rim * 1.2, 20));
+    const corner = Math.min(needed, Math.floor(Math.min(width, height) / 2));
+
+    const picture = pictureFor(paintRimLight, { radius, rim, corner });
+    return `url(${picture}) ${corner * LIGHT_DENSITY} fill / ${corner}px`;
 }
 
 /** Returns the id of the filter for a shape, making it the first time. */
@@ -1083,7 +1169,7 @@ function lensFor(shape, middle) {
 /**
  * Turns an element into glass by setting custom properties for the stylesheet: --bend, the filter
  * for backdrop-filter; --margin, how much larger than the glass the bending box has to be;
- * --rim-light, the highlight picture; and --middle, a mask that keeps a tint off the rim. Call it
+ * --rim-light, the highlight for border-image; and --middle, a mask that keeps a tint off the rim. Call it
  * again when the element changes size; moving or scaling it with `transform` needs nothing.
  *
  * optics, in px: { rim, pull, zoom, soften, frost, fringe }. See rimPull() and lookOffset(). `soften`
@@ -1101,13 +1187,13 @@ function applyLens(element, optics) {
     const radius = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius), halfHeight);
     const rim = Math.min(optics.rim, halfHeight);
     const margin = Math.ceil(Math.max(optics.pull, 0) * (1 + optics.fringe) + optics.soften * 2);
-    const light = lightFor({ width, height, radius, rim });
-    const id = lensFor({ ...optics, width, height, radius, rim, margin }, light.middle);
+    const middle = pictureFor(paintMiddleMask, { width, height, radius, rim });
+    const id = lensFor({ ...optics, width, height, radius, rim, margin }, middle);
 
     element.style.setProperty('--bend', `url(#${id})`);
     element.style.setProperty('--margin', `${margin}px`);
-    element.style.setProperty('--rim-light', `url(${light.rimLight})`);
-    element.style.setProperty('--middle', `url(${light.middle})`);
+    element.style.setProperty('--rim-light', rimLightFor({ width, height, radius, rim }));
+    element.style.setProperty('--middle', `url(${middle})`);
 }
 
 /** Forgets lenses that no element uses any more, so that resizing does not pile them up. */
@@ -1153,15 +1239,23 @@ function addFills(glass) {
     }
 }
 
+/** The blur of the combined kit. A layer of its own, so that dragging its slider rebuilds no filter. */
+function addFrost(glass) {
+    const frost = document.createElement('span');
+    frost.className = 'glass__frost';
+    glass.prepend(frost);
+}
+
 function refreshLenses() {
     for (const element of document.querySelectorAll('.glass--liquid')) {
         const { rim, pull, zoom, soften, frost } = OPTICS[element.dataset.optics];
+        const hasFrostLayer = element.matches('.kit--combined *');
         applyLens(element, {
             rim,
             pull: pull * look.strength,
             zoom: 1 + (zoom - 1) * look.strength,
             soften,
-            frost: frost * look.frost,
+            frost: hasFrostLayer ? 0 : frost * look.frost,
             fringe: fringeIsOn ? FRINGE : 0,
         });
     }
@@ -1181,10 +1275,11 @@ function buildKits() {
     for (const kit of document.querySelectorAll('.kit')) {
         kit.append(template.content.cloneNode(true));
     }
-    for (const glass of document.querySelectorAll('.kit--liquid [data-optics]')) {
+    for (const glass of document.querySelectorAll('.kit:not(.kit--frosted) [data-optics]')) {
         glass.classList.add('glass--liquid');
     }
     document.querySelectorAll('.glass').forEach(addFills);
+    document.querySelectorAll('.kit--combined .glass').forEach(addFrost);
 }
 
 // --- Demo: page behind the glass -------------------------------------
@@ -1320,14 +1415,14 @@ function prepareBlossom() {
     });
 }
 
-/** Shows one background, the same in both halves, so that both sets of controls sit on equal ground. */
+/** Shows one background, the same in every column, so that all sets of controls sit on equal ground. */
 function showPage(name) {
     const page = document.getElementById('page');
     const template = document.getElementById(`page-${name}`);
     page.replaceChildren();
-    for (let half = 0; half < 2; half += 1) {
+    for (let index = 0; index < 3; index += 1) {
         const column = document.createElement('div');
-        column.className = 'page__half';
+        column.className = 'page__column';
         column.append(template.content.cloneNode(true));
         page.append(column);
     }
@@ -1351,7 +1446,7 @@ let toneObservers = [];
  */
 function watchTones() {
     toneObservers.forEach((observer) => observer.disconnect());
-    const sections = document.querySelectorAll('.page__half:first-child section');
+    const sections = document.querySelectorAll('.page__column:first-child section');
 
     toneObservers = [...document.querySelectorAll('.overlay .glass')].map((glass) => {
         const box = glass.getBoundingClientRect();
@@ -1445,11 +1540,14 @@ function wireLoupe() {
             moveLoupe(loupe.targetX + step[0], loupe.targetY + step[1]);
         }
     });
-    // Over the headline of the right half, and far enough from the window's edge that the rim does not
-    // pull in the scrollbar.
-    const furthest = document.documentElement.clientWidth - element.offsetWidth - OPTICS.loupe.pull;
-    const { bottom } = document.querySelector('.bar').getBoundingClientRect();
-    placeLoupe(Math.min(innerWidth * 0.83, furthest), bottom);
+    // Low between the first two kits, where no label is near enough to show up inside the rim. A narrow
+    // window hides both kits, which leaves the lens at its left edge.
+    const { right } = document.querySelector('.kit--frosted').getBoundingClientRect();
+    const { left } = document.querySelector('.kit--liquid').getBoundingClientRect();
+    const middle = (right + left) / 2;
+    // The rim also needs some page below the glass to pull in.
+    const spaceBelow = element.offsetHeight * 0.36;
+    placeLoupe(Math.max(middle - element.offsetWidth / 2, 0), innerHeight - element.offsetHeight - spaceBelow);
 }
 
 // --- Demo: controls --------------------------------------------------
@@ -1527,21 +1625,34 @@ function wireBar() {
     driftButton.addEventListener('click', () => toggleDrift(driftButton));
 }
 
+function showBlur() {
+    const { value } = document.getElementById('blur');
+    document.querySelector('.kit--combined').style.setProperty('--blur', `${value}px`);
+    document.getElementById('blur-value').value = `${value} px`;
+}
+
+function wireBlur() {
+    document.getElementById('blur').addEventListener('input', showBlur);
+    showBlur();
+}
+
 // --- Demo: start -----------------------------------------------------
 
 function start() {
     document.documentElement.classList.toggle('can-bend', bendsBackdrop);
     if (!bendsBackdrop) {
-        document.getElementById('liquid-name').textContent = 'Liquid glass, without bending';
+        document.getElementById('liquid-name').append(', without bending');
+        document.getElementById('combined-name').append(', without bending');
     }
     buildKits();
-    refreshLenses();
     prepareBlossom();
     wireBar();
     wireSliders();
     wireTabs();
+    wireBlur();
     showPage(query.get('page') || 'blossom');
-    // After the page, because that brings the scrollbar the lens keeps clear of.
+    // After the page, because that brings the scrollbar, which narrows the kits.
+    refreshLenses();
     wireLoupe();
     addEventListener('resize', () => {
         refreshLenses();
