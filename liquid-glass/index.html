@@ -1,0 +1,1555 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquid glass and frosted blur, side by side</title>
+<style>
+* {
+    box-sizing: border-box;
+}
+
+:root {
+    --sans: 'Segoe UI Variable Display', 'SF Pro Display', system-ui, sans-serif;
+    --serif: 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+}
+
+body {
+    margin: 0;
+    background: #10131c;
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+}
+
+button,
+input {
+    font: inherit;
+    color: inherit;
+}
+
+button {
+    border: 0;
+    background: none;
+    cursor: pointer;
+}
+
+/* --- Glass ------------------------------------------------ */
+
+/*
+ * Three layers, back to front: ::before bends or blurs the page, .glass__fill tints it for the
+ * text, ::after is the light on the rim. Only ::before is worked out again when the page moves;
+ * the other two are painted once and kept by the GPU.
+ */
+.glass {
+    --halo: rgb(8 10 18 / 0.55);
+    --shadow: 0 0 0 0.5px rgb(0 0 0 / 0.14), 0 1px 4px rgb(0 0 0 / 0.14), 0 14px 34px rgb(0 0 0 / 0.24);
+
+    position: relative;
+    z-index: 0;
+    border-radius: var(--radius);
+    color: #fff;
+    text-shadow: 0 0 3px var(--halo), 0 0 9px var(--halo);
+    box-shadow: var(--shadow);
+}
+
+.glass[data-tone='light'] {
+    --halo: rgb(255 255 255 / 0.6);
+
+    color: #0a0c12;
+}
+
+/* The soft halo behind labels and icons keeps them readable without dimming the whole glass. */
+.glass svg {
+    filter: drop-shadow(0 0 3px var(--halo));
+}
+
+.glass::before,
+.glass::after,
+.glass__fill {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+}
+
+/* What every browser gets, and all that Safari and Firefox get. */
+.glass::before {
+    -webkit-backdrop-filter: blur(18px) saturate(1.7);
+    backdrop-filter: blur(18px) saturate(1.7);
+}
+
+/* Two fills that cross-fade, so that a change of tone animates opacity and repaints nothing. */
+.glass__fill {
+    opacity: 0;
+    transition: opacity 0.3s;
+}
+
+.glass__fill--dark {
+    background: linear-gradient(rgb(20 23 34 / 0.5), rgb(14 17 26 / 0.6));
+}
+
+.glass__fill--light {
+    background: linear-gradient(rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.56));
+}
+
+.glass[data-tone='dark'] > .glass__fill--dark,
+.glass[data-tone='light'] > .glass__fill--light {
+    opacity: 1;
+}
+
+/*
+ * The page stays visible through the whole glass, so the labels carry their own ground with them: a
+ * stronger halo than the frosted half needs.
+ */
+.glass--liquid {
+    --halo: rgb(6 8 16 / 0.85);
+
+    text-shadow:
+        0 0 3px var(--halo),
+        0 0 8px var(--halo),
+        0 0 8px var(--halo),
+        0 0 12px var(--halo),
+        0 0 18px var(--halo);
+}
+
+/* Browsers reset this on form controls, which would leave tabs and the search field without a halo. */
+.glass--liquid button,
+.glass--liquid input {
+    text-shadow: inherit;
+}
+
+.glass--liquid[data-tone='light'] {
+    --halo: rgb(255 255 255 / 0.85);
+}
+
+.glass--liquid svg {
+    filter: drop-shadow(0 0 2px var(--halo)) drop-shadow(0 0 5px var(--halo)) drop-shadow(0 0 9px var(--halo));
+}
+
+/* Nearly black, so that it dims the page behind instead of fogging it. */
+.glass--liquid > .glass__fill--dark {
+    background: linear-gradient(rgb(8 10 20 / 0.5), rgb(8 10 20 / 0.54));
+}
+
+.glass--liquid > .glass__fill--light {
+    background: rgb(255 255 255 / 0.44);
+}
+
+/* Half of the tint reaches the rim: less hides the bend, more draws a soft box inside the glass. */
+.glass--liquid > .glass__fill {
+    --rim-share: linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5));
+
+    -webkit-mask: var(--middle) center / 100% 100% no-repeat, var(--rim-share);
+    mask: var(--middle) center / 100% 100% no-repeat, var(--rim-share);
+}
+
+/* The common "glassmorphism" edge, for the frosted half of the comparison. */
+.kit--frosted .glass::after {
+    border: 1px solid rgb(255 255 255 / 0.28);
+}
+
+.glass--liquid::after {
+    z-index: 1;
+    background: var(--rim-light) center / 100% 100% no-repeat;
+    box-shadow: var(--shadow);
+}
+
+/* The shadow is drawn above the bending layer, or the rim would pull the glass's own shadow in. */
+.glass--liquid {
+    box-shadow: none;
+}
+
+/* Where nothing can bend, a clear lens is better left nearly clear than fogged up. */
+.loupe::before,
+.glass--liquid.slider__thumb::before {
+    -webkit-backdrop-filter: blur(1.5px) brightness(1.08);
+    backdrop-filter: blur(1.5px) brightness(1.08);
+}
+
+/*
+ * Larger than the glass, so that the filter gets the page around it as well, and clipped back to the
+ * shape. The colour boost makes up for the tint above it, so clear lenses need hardly any.
+ */
+.can-bend .glass--liquid::before {
+    inset: calc(-1 * var(--margin));
+    border-radius: 0;
+    clip-path: inset(var(--margin) round var(--radius));
+    -webkit-backdrop-filter: none;
+    backdrop-filter: var(--bend) saturate(var(--vivid, 1.45));
+}
+
+/* --- Page behind the glass -------------------------------- */
+
+.page {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+}
+
+.page__half {
+    overflow: hidden;
+}
+
+.page section {
+    min-height: 100vh;
+}
+
+/* On the whole column, because a picture per section would show a cut between them. */
+.page__half:has(> .blossom) {
+    background: var(--blossom) top left / 100% auto;
+}
+
+.blossom h2 {
+    margin: 0;
+    padding: 34vh 0 0;
+    text-align: center;
+    color: #fff;
+    font: 600 clamp(4rem, 9vw, 13rem) / 0.9 var(--serif);
+    letter-spacing: -0.03em;
+    text-shadow: 0 0.2rem 2.4rem rgb(60 10 50 / 0.45);
+}
+
+.article {
+    padding: 9vh 3.4vw;
+    background: #fbfaf7;
+    color: #14151a;
+    font: 1.12rem / 1.6 var(--serif);
+}
+
+.article--night {
+    background: #0c0e14;
+    color: #eceae4;
+}
+
+.article h2 {
+    margin: 0 0 1.6rem;
+    font: 700 clamp(2.6rem, 4.9vw, 6.4rem) / 0.98 var(--serif);
+    letter-spacing: -0.03em;
+}
+
+.article h2 em {
+    color: #d7263d;
+    font-style: normal;
+}
+
+.article p {
+    margin: 0 0 1.1rem;
+    columns: 2;
+    column-gap: 2rem;
+}
+
+.swatches {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    height: 9rem;
+    margin: 0 0 1.8rem;
+}
+
+.swatches i:nth-child(1) { background: #d7263d }
+.swatches i:nth-child(2) { background: #f46036 }
+.swatches i:nth-child(3) { background: #f7c548 }
+.swatches i:nth-child(4) { background: #1b998b }
+.swatches i:nth-child(5) { background: #2e5eaa }
+.swatches i:nth-child(6) { background: #2e294e }
+
+.ruled {
+    display: grid;
+    place-items: center;
+    background:
+        linear-gradient(rgb(120 200 255 / 0.55) 0 1.5px, transparent 0) 0 0 / 100% 120px,
+        linear-gradient(90deg, rgb(120 200 255 / 0.55) 0 1.5px, transparent 0) 0 0 / 120px 100%,
+        linear-gradient(rgb(120 200 255 / 0.2) 0 1px, transparent 0) 0 0 / 100% 24px,
+        linear-gradient(90deg, rgb(120 200 255 / 0.2) 0 1px, transparent 0) 0 0 / 24px 100%,
+        radial-gradient(circle at 30% 30%, #14365e, #071225 70%);
+}
+
+.ruled--paper {
+    background:
+        linear-gradient(rgb(20 60 120 / 0.6) 0 1.5px, transparent 0) 0 0 / 100% 120px,
+        linear-gradient(90deg, rgb(20 60 120 / 0.6) 0 1.5px, transparent 0) 0 0 / 120px 100%,
+        linear-gradient(rgb(20 60 120 / 0.22) 0 1px, transparent 0) 0 0 / 100% 24px,
+        linear-gradient(90deg, rgb(20 60 120 / 0.22) 0 1px, transparent 0) 0 0 / 24px 100%,
+        #f3f6fb;
+}
+
+.ruled b {
+    color: #ffb703;
+    font: 800 min(34vw, 70vh) / 0.8 var(--sans);
+    letter-spacing: -0.08em;
+}
+
+.ruled--paper b {
+    color: #e63946;
+}
+
+/* --- Overlay ---------------------------------------------- */
+
+.overlay {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template: 'bar bar' auto 'frosted liquid' 1fr '. .' auto / 1fr 1fr;
+    padding: 18px;
+    pointer-events: none;
+}
+
+.overlay .glass {
+    pointer-events: auto;
+}
+
+.bar {
+    --radius: 27px;
+
+    grid-area: bar;
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 54px;
+    padding: 0 8px;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.bar button {
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 19px;
+}
+
+.bar__slider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 8px;
+}
+
+.bar__slider input {
+    width: 96px;
+    margin: 0;
+    accent-color: #0a84ff;
+}
+
+.bar__gap {
+    width: 1px;
+    height: 24px;
+    margin: 0 6px;
+    background: currentColor;
+    opacity: 0.25;
+}
+
+.kit {
+    align-self: center;
+    justify-self: center;
+    display: grid;
+    gap: 18px;
+    width: 400px;
+}
+
+.kit--frosted {
+    grid-area: frosted;
+}
+
+.kit--liquid {
+    grid-area: liquid;
+}
+
+/* Along the bottom, clear of the headline and too far off to show up inside a rim. */
+.kit__name {
+    justify-self: center;
+    margin: 0;
+    padding: 5px 14px;
+    border-radius: 14px;
+    background: #0a0c12;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+/* --- Controls --------------------------------------------- */
+
+/* Darker rather than lighter: a light patch would take contrast away from the white label on it. */
+.glass button[aria-pressed='true'] {
+    background: rgb(0 0 0 / 0.24);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16);
+}
+
+.glass[data-tone='light'] button[aria-pressed='true'] {
+    background: rgb(0 0 0 / 0.1);
+    box-shadow: none;
+}
+
+.player {
+    --radius: 38px;
+
+    padding: 20px 22px 16px;
+}
+
+.player__track {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.player__art {
+    width: 60px;
+    height: 60px;
+    border-radius: 16px;
+    background:
+        radial-gradient(circle at 68% 30%, #ffe3a3 0 14%, transparent 15%),
+        linear-gradient(160deg, #ff7a59 20%, #b83280 55%, #3b1c71);
+}
+
+.player__title {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 650;
+}
+
+.player__artist {
+    margin: 2px 0 0;
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.player__buttons {
+    display: flex;
+    justify-content: center;
+    gap: 26px;
+    margin-top: 12px;
+}
+
+.player__buttons button {
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border-radius: 50%;
+}
+
+.player__buttons svg {
+    width: 30px;
+    height: 30px;
+    fill: currentColor;
+}
+
+.slider {
+    position: relative;
+    height: 44px;
+    margin: 0 6px;
+    pointer-events: auto;
+}
+
+.slider__rail,
+.slider__level {
+    position: absolute;
+    inset: 17px 0;
+    border-radius: 5px;
+}
+
+.slider__rail {
+    overflow: hidden;
+    background: rgb(150 155 170 / 0.62);
+}
+
+.slider__level {
+    inset: 0;
+    background: #0a84ff;
+    transform-origin: left;
+    transform: scaleX(var(--level));
+}
+
+.slider input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: grab;
+}
+
+.slider__thumb {
+    --radius: 21px;
+
+    position: absolute;
+    left: 0;
+    top: 1px;
+    width: 68px;
+    height: 42px;
+    transform: translateX(calc((388px - 68px) * var(--level)));
+}
+
+.overlay .slider__thumb {
+    pointer-events: none;
+}
+
+/* Clear lenses: nothing is written on them, so they need no tint. */
+.slider__thumb,
+.loupe {
+    --vivid: 1.12;
+}
+
+.slider__thumb > .glass__fill,
+.loupe > .glass__fill {
+    display: none;
+}
+
+.kit--frosted .slider__thumb::before {
+    background: rgb(255 255 255 / 0.4);
+}
+
+.slider input:focus-visible ~ .slider__thumb,
+.loupe:focus-visible,
+.glass button:focus-visible,
+.search:has(input:focus-visible) {
+    outline: 3px solid #4da3ff;
+    outline-offset: 2px;
+}
+
+.tabs {
+    --radius: 36px;
+
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: 72px;
+    padding: 6px;
+}
+
+.tabs button {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    gap: 2px;
+    padding: 0;
+    border-radius: 30px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.tabs svg,
+.search svg {
+    width: 26px;
+    height: 26px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.find {
+    display: grid;
+    grid-template-columns: 1fr 56px;
+    gap: 14px;
+}
+
+.search {
+    --radius: 28px;
+
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 56px;
+    padding: 0 18px;
+}
+
+/* A field cuts its text's halo off at its own edge, so it gets room for one without taking up more. */
+.search input {
+    width: 100%;
+    margin: -14px -18px;
+    padding: 14px 18px;
+    outline: none;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    font-size: 17px;
+    font-weight: 500;
+}
+
+.search input::placeholder {
+    color: inherit;
+    opacity: 1;
+}
+
+.search--round {
+    justify-content: center;
+    padding: 0;
+}
+
+/* --- Draggable lens --------------------------------------- */
+
+.loupe {
+    --radius: 90px;
+
+    position: fixed;
+    left: 0;
+    top: 0;
+    width: 240px;
+    height: 180px;
+    cursor: grab;
+    touch-action: none;
+    will-change: transform;
+}
+
+.loupe:active {
+    cursor: grabbing;
+}
+
+/* --- Narrow windows: one set of controls at a time -------- */
+
+@media (max-width: 1000px) {
+    .page {
+        grid-template-columns: 1fr;
+    }
+
+    .page__half + .page__half,
+    .kit--frosted,
+    .kit__name--frosted {
+        display: none;
+    }
+
+    .overlay {
+        grid-template: 'bar' auto 'liquid' 1fr '.' auto / 1fr;
+    }
+
+    .bar {
+        flex-wrap: wrap;
+        justify-content: center;
+        height: auto;
+        padding: 8px;
+    }
+
+    .bar__gap {
+        display: none;
+    }
+
+    .kit {
+        width: min(400px, 100%);
+    }
+}
+
+/* --- Preferences ------------------------------------------ */
+
+/* Nearly solid, and no filter at all, as Apple's own Reduce Transparency does. */
+@media (prefers-reduced-transparency: reduce) {
+    .glass::before {
+        -webkit-backdrop-filter: none !important;
+        backdrop-filter: none !important;
+    }
+
+    .glass--liquid > .glass__fill {
+        -webkit-mask: none;
+        mask: none;
+    }
+
+    .glass > .glass__fill--dark {
+        background: rgb(28 31 42 / 0.96);
+    }
+
+    .glass > .glass__fill--light {
+        background: rgb(248 248 250 / 0.96);
+    }
+
+    .loupe {
+        display: none;
+    }
+
+    .kit .slider__thumb::before {
+        background: #fff;
+    }
+}
+
+@media (prefers-contrast: more) {
+    .glass {
+        --shadow: 0 0 0 2px currentColor;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .glass__fill {
+        transition: none;
+    }
+}
+</style>
+</head>
+<body>
+<main class="page" id="page"></main>
+
+<div class="overlay">
+    <header class="bar glass glass--liquid" data-optics="pill">
+        <button data-page="blossom">Blossom</button>
+        <button data-page="article">Article</button>
+        <button data-page="ruled">Grid</button>
+        <span class="bar__gap"></span>
+        <button id="fringe" aria-pressed="false">Colour fringe</button>
+        <button id="drift" aria-pressed="false">Drift</button>
+        <span class="bar__gap"></span>
+        <label class="bar__slider">Bend <input type="range" id="strength" min="0" max="1.5" step="0.05"></label>
+        <label class="bar__slider">Frost <input type="range" id="frost" min="0" max="4" step="0.05"></label>
+    </header>
+    <section class="kit kit--frosted" aria-label="Plain frosted blur"></section>
+    <section class="kit kit--liquid" aria-label="Liquid glass"></section>
+    <p class="kit__name kit__name--frosted">Frosted blur</p>
+    <p class="kit__name" id="liquid-name">Liquid glass</p>
+</div>
+
+<div class="loupe glass glass--liquid" data-optics="loupe" id="loupe" tabindex="0" role="group"
+     aria-label="Glass lens. Drag it, or move it with the arrow keys."></div>
+
+<!-- The same controls for both halves, so that the material is the only difference. -->
+<template id="kit">
+    <div class="player glass" data-optics="panel">
+        <div class="player__track">
+            <div class="player__art"></div>
+            <div>
+                <p class="player__title">Slow Light</p>
+                <p class="player__artist">The Refractions</p>
+            </div>
+        </div>
+        <div class="player__buttons">
+            <button aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M12 6v12L3.5 12zM21 6v12l-8.500-6z"/></svg></button>
+            <button aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z"/></svg></button>
+            <button aria-label="Next"><svg viewBox="0 0 24 24"><path d="M12 6v12l8.500-6zM3 6v12l8.500-6z"/></svg></button>
+        </div>
+    </div>
+    <div class="slider" style="--level: 0.62">
+        <div class="slider__rail"><div class="slider__level"></div></div>
+        <input type="range" min="0" max="1" step="0.001" value="0.62" aria-label="Volume">
+        <div class="slider__thumb glass" data-optics="thumb"></div>
+    </div>
+    <nav class="tabs glass" data-optics="pill" aria-label="Sections">
+        <button aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5.500v-5h-5v5H4z"/></svg>Home</button>
+        <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M5 5h6v6H5zM13 5h6v6h-6zM5 13h6v6H5zM13 13h6v6h-6z"/></svg>Browse</button>
+        <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 20S4 15 4 9.500A4.300 4.300 0 0 1 12 7a4.300 4.300 0 0 1 8 2.500C20 15 12 20 12 20z"/></svg>Saved</button>
+        <button aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.8-3.600 3.800-5.500 7.500-5.500s6.700 1.900 7.500 5.500"/></svg>Profile</button>
+    </nav>
+    <div class="find">
+        <div class="search glass" data-optics="pill">
+            <svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5"/></svg>
+            <input type="text" placeholder="Search songs" aria-label="Search songs">
+        </div>
+        <button class="search search--round glass" data-optics="pill" aria-label="Add">
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+    </div>
+</template>
+
+<template id="page-blossom">
+    <section class="blossom" data-tone="dark"><h2>Petals<br>in light</h2></section>
+    <section class="blossom" data-tone="dark"><h2>Early<br>spring</h2></section>
+    <section class="blossom" data-tone="dark"><h2>Slow<br>water</h2></section>
+</template>
+
+<template id="page-article">
+    <section class="article" data-tone="light">
+        <h2>Glass does not <em>blur</em>. It bends.</h2>
+        <div class="swatches"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p>Light slows down when it enters glass, by about a third. If it arrives straight on, nothing else happens and you see through it as if it were not there. If it arrives at an angle, one side of the beam slows first and the whole beam turns. That is why a flat pane is almost invisible while its curved edge is not: the middle lets the page through untouched, and the rim gathers what lies further in and folds it along the border.</p>
+        <p>A blur does something else. It averages neighbours until the detail is gone, which is what frost, steam and tracing paper do. It reads as a layer, yet never as glass, because the eye is waiting for lines to shift where the surface curves.</p>
+    </section>
+    <section class="article article--night" data-tone="dark">
+        <h2>The rim is where the <em>glass</em> lives.</h2>
+        <div class="swatches"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p>Only a narrow band around the edge is curved, so only that band moves anything. The bend at every point is known as soon as the shape is known, and it stays the same however the page scrolls. So it can be worked out once, stored as a small picture, and looked up for every frame after that.</p>
+        <p>The light on the rim never changes either. It is painted once as a second picture and laid on top. What remains for each frame is one lookup per pixel, and a small blur in the middle where words have to be read.</p>
+    </section>
+    <section class="article" data-tone="light">
+        <h2>Snell, <em>1621</em>, still in use.</h2>
+        <div class="swatches"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <p>The sine of the angle going in, divided by the sine of the angle inside, is a constant for each pair of materials. For air and window glass it is about one and a half. Feed the slope of the rim into that rule and it answers with a direction; follow that direction down to the page and you have the pixel to show.</p>
+        <p>Colours disagree slightly about the constant, blue bending a little more than red. That is the thin rainbow at the edge of a prism, and the colour fringe on this page.</p>
+    </section>
+</template>
+
+<template id="page-ruled">
+    <section class="ruled" data-tone="dark"><b>26</b></section>
+    <section class="ruled ruled--paper" data-tone="light"><b>84</b></section>
+    <section class="ruled" data-tone="dark"><b>37</b></section>
+</template>
+
+<script>
+/*
+ * Liquid glass for Chromium.
+ *
+ * Chromium can run an SVG filter on whatever is behind an element. The filter here moves every
+ * pixel by an amount read from a picture, the displacement map. That picture is worked out once
+ * per shape and shared by every element of that shape. After that the GPU does the work: moving
+ * the glass or the page behind it runs no JavaScript.
+ *
+ * The rim shows the page from outside the glass. A filter only gets what is behind the element's
+ * own box, so the element that bends is larger than the glass by `margin` and clipped back to it.
+ */
+
+// --- Support ---------------------------------------------------------
+
+/**
+ * Whether the browser really bends the backdrop.
+ *
+ * CSS.supports() cannot answer this: Safari and Firefox parse url() here and then draw nothing.
+ * The engine has to be asked for by name.
+ */
+function canBendBackdrop() {
+    if (!CSS.supports('backdrop-filter', 'url(#lens)')) {
+        return false;
+    }
+    if (navigator.userAgentData) {
+        return navigator.userAgentData.brands.some((entry) => entry.brand === 'Chromium');
+    }
+    return /\bChrome\//.test(navigator.userAgent);
+}
+
+// --- Shape -----------------------------------------------------------
+
+function clamp(value, low, high) {
+    return Math.min(Math.max(value, low), high);
+}
+
+/**
+ * Distance in px from a point to the nearest edge of a rounded box (negative outside it), and
+ * the unit vector that points straight in from that edge.
+ */
+function nearestEdge(x, y, { width, height, radius }) {
+    const sideX = x < width / 2 ? -1 : 1;
+    const sideY = y < height / 2 ? -1 : 1;
+    const cornerX = Math.abs(x - width / 2) - (width / 2 - radius);
+    const cornerY = Math.abs(y - height / 2) - (height / 2 - radius);
+
+    if (cornerX > 0 && cornerY > 0) {
+        const length = Math.hypot(cornerX, cornerY);
+        return {
+            distance: radius - length,
+            inX: (-sideX * cornerX) / length,
+            inY: (-sideY * cornerY) / length,
+        };
+    }
+    if (cornerX > cornerY) {
+        return { distance: radius - cornerX, inX: -sideX, inY: 0 };
+    }
+    return { distance: radius - cornerY, inX: 0, inY: -sideY };
+}
+
+// --- Optics ----------------------------------------------------------
+
+/**
+ * How far outside its own spot the rim looks, in px, at a distance from the edge of the glass.
+ *
+ * The very edge shows the page `pull` px outside the glass, and that eases off to nothing at
+ * `rim`. All that lies between is squeezed into the rim. The spot shown always moves inwards as
+ * you move inwards, so nothing turns up twice, however strong the pull is.
+ */
+function rimPull(distance, { rim, pull }) {
+    const t = clamp(distance / rim, 0, 1);
+    return pull * (1 - t) ** 2.2;
+}
+
+/** Where a point of the glass looks at the page, in px from that point. `zoom` magnifies the middle. */
+function lookOffset(x, y, shape) {
+    const edge = nearestEdge(x, y, shape);
+    const pull = rimPull(edge.distance, shape);
+    const outwards = 1 - clamp(edge.distance / (Math.min(shape.width, shape.height) / 2), 0, 1);
+    const shrink = (1 / shape.zoom - 1) * (1 - outwards ** 3);
+    return {
+        x: (x - shape.width / 2) * shrink - edge.inX * pull,
+        y: (y - shape.height / 2) * shrink - edge.inY * pull,
+    };
+}
+
+// --- Pictures --------------------------------------------------------
+
+/**
+ * How finely the displacement map is drawn, in pixels across the rim.
+ *
+ * This decides much of what the glass costs. Chromium sends every filter to its GPU process again
+ * for each frame, pictures included and as raw pixels. The maps are smooth, so they can be small
+ * and stretched.
+ */
+const MAP_DETAIL = 14;
+
+/**
+ * Paints a picture pixel by pixel and returns it as a data URL. `shade` gets a place in px, with
+ * 0, 0 at the corner of the glass, and returns [red, green, blue, alpha], each 0 to 255.
+ */
+function paint({ width, height }, margin, density, shade) {
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round((width + margin * 2) * density);
+    canvas.height = Math.round((height + margin * 2) * density);
+    const context = canvas.getContext('2d');
+    const image = context.createImageData(canvas.width, canvas.height);
+
+    for (let row = 0; row < canvas.height; row += 1) {
+        for (let column = 0; column < canvas.width; column += 1) {
+            const x = (column + 0.5) / density - margin;
+            const y = (row + 0.5) / density - margin;
+            image.data.set(shade(x, y), (row * canvas.width + column) * 4);
+        }
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL();
+}
+
+/**
+ * The displacement map: red holds the sideways offset and green the vertical one, with the middle
+ * value for "stay put". `scale` is what the filter multiplies the colours by to get px back.
+ */
+function paintDisplacementMap(shape) {
+    const largest = Math.abs(shape.pull) + (1 - 1 / shape.zoom) * Math.max(shape.width, shape.height) / 2 || 1;
+    const density = Math.min(MAP_DETAIL / shape.rim, 1);
+
+    const url = paint(shape, shape.margin, density, (x, y) => {
+        const offset = lookOffset(x, y, shape);
+        return [127.5 * (1 + offset.x / largest), 127.5 * (1 + offset.y / largest), 0, 255];
+    });
+    return { url, scale: largest * 2 };
+}
+
+/** Direction to the light on screen: up and to the left. */
+const LIGHT = { x: -0.5, y: -0.866 };
+
+/**
+ * Light and shade on the rim, in one picture. Light: a hairline all round, brightest where the
+ * edge faces the light and, weaker, on the far side where that light leaves the glass. Shade: a
+ * thin darker line just inside it, which is what shows the edge on white paper. It fades within a
+ * few px, because a wide shade turns glass into grey plastic.
+ */
+function paintRimLight(shape) {
+    return paint(shape, 0, 2, (x, y) => {
+        const edge = nearestEdge(x, y, shape);
+        const depth = Math.max(edge.distance, 0);
+        const facing = -(edge.inX * LIGHT.x + edge.inY * LIGHT.y);
+        const nearSide = Math.max(facing, 0) ** 2;
+        const farSide = Math.max(-facing, 0) ** 2;
+
+        const hairline = clamp(edge.distance + 0.5, 0, 1) * clamp(2 - depth, 0, 1);
+        const glow = Math.exp(-depth / (shape.rim * 0.22));
+        const light = hairline * (0.5 + 0.5 * nearSide + 0.4 * farSide) + glow * (0.32 * nearSide + 0.2 * farSide);
+
+        const line = clamp(depth - 0.8, 0, 1) * clamp(2.8 - depth, 0, 1);
+        const shade = line * (0.16 + 0.1 * farSide) + Math.exp(-depth / 4) * (0.05 + 0.06 * farSide);
+
+        // White light laid over black shade, as one see-through colour.
+        const white = clamp(light, 0, 1);
+        const alpha = white + clamp(shade, 0, 1) * (1 - white);
+        const grey = alpha > 0 ? (white / alpha) * 255 : 0;
+        return [grey, grey, grey, alpha * 255];
+    });
+}
+
+/** Opaque in the flat middle and clear at the rim, so that frost and tint can be kept off the rim. */
+function paintMiddleMask(shape) {
+    return paint(shape, 0, Math.min(MAP_DETAIL / shape.rim, 1), (x, y) => {
+        const t = clamp(nearestEdge(x, y, shape).distance / (shape.rim * 0.6), 0, 1);
+        return [255, 255, 255, 255 * t * t * (3 - 2 * t)];
+    });
+}
+
+// --- Filters ---------------------------------------------------------
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+
+function svgElement(name, attributes) {
+    const element = document.createElementNS(SVG_NAMESPACE, name);
+    for (const [attribute, value] of Object.entries(attributes)) {
+        element.setAttribute(attribute, value);
+    }
+    return element;
+}
+
+function bend(scale, result) {
+    return svgElement('feDisplacementMap', {
+        in: 'page',
+        in2: 'map',
+        scale,
+        xChannelSelector: 'R',
+        yChannelSelector: 'G',
+        result,
+    });
+}
+
+/** Colour matrices that keep one channel each, in red, green, blue order. */
+const SINGLE_CHANNEL = [
+    '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0',
+    '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0',
+    '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0',
+];
+
+/**
+ * Bends each colour by a slightly different amount, as real glass does, and adds the three back
+ * together. Looks richer, but runs the bend three times.
+ */
+function fringedBend(scale, fringe) {
+    const parts = [];
+    SINGLE_CHANNEL.forEach((matrix, channel) => {
+        const spread = 1 + (channel - 1) * fringe;
+        parts.push(bend(scale * spread, `bent${channel}`));
+        // Close to the window's edge there is no page to pull in, and each colour runs out at its own
+        // place. The page as it is fills those gaps, or they would show as coloured lines.
+        parts.push(svgElement('feBlend', { in: `bent${channel}`, in2: 'page', result: `filled${channel}` }));
+        parts.push(svgElement('feColorMatrix', { in: `filled${channel}`, values: matrix, result: `colour${channel}` }));
+    });
+    parts.push(svgElement('feBlend', { in: 'colour0', in2: 'colour1', mode: 'screen', result: 'pair' }));
+    parts.push(svgElement('feBlend', { in: 'pair', in2: 'colour2', mode: 'screen', result: 'bent' }));
+    return parts;
+}
+
+/** Frosts the flat middle for labels to sit on, and leaves the bent rim sharp. */
+function frostMiddle({ width, height, margin, frost }, middle) {
+    const glass = { x: margin, y: margin, width, height };
+    return [
+        svgElement('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: frost, result: 'frost' }),
+        svgElement('feImage', { href: middle, ...glass, preserveAspectRatio: 'none', result: 'middle' }),
+        svgElement('feComposite', { in: 'frost', in2: 'middle', operator: 'in', result: 'frostedMiddle' }),
+        svgElement('feBlend', { in: 'frostedMiddle', in2: 'bent', mode: 'normal' }),
+    ];
+}
+
+function buildFilter(id, shape, middle) {
+    const map = paintDisplacementMap(shape);
+    const box = {
+        x: 0,
+        y: 0,
+        width: shape.width + shape.margin * 2,
+        height: shape.height + shape.margin * 2,
+    };
+    const filter = svgElement('filter', {
+        id,
+        filterUnits: 'userSpaceOnUse',
+        ...box,
+        'color-interpolation-filters': 'sRGB',
+    });
+
+    // Chromium picks the nearest pixel when it bends, so a sharp page would come out jagged where
+    // it is squeezed. Softening it a little first prevents that.
+    filter.append(svgElement('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: shape.soften, result: 'page' }));
+    filter.append(svgElement('feImage', { href: map.url, ...box, preserveAspectRatio: 'none', result: 'map' }));
+    if (shape.fringe) {
+        filter.append(...fringedBend(map.scale, shape.fringe));
+    } else {
+        filter.append(bend(map.scale, 'bent'));
+    }
+    if (shape.frost) {
+        filter.append(...frostMiddle(shape, middle));
+    }
+    if (shape.zoom > 1) {
+        // Magnified, single pixels turn into visible blocks. This rounds them off again.
+        filter.append(svgElement('feGaussianBlur', { stdDeviation: 0.6 }));
+    }
+    return filter;
+}
+
+// --- Public ----------------------------------------------------------
+
+/** One entry per distinct shape, so that ten equal buttons share one map. */
+const lensCache = new Map();
+
+/** The light on a rim does not depend on how strongly it bends, so it outlives a change of strength. */
+const lightCache = new Map();
+
+/** How many lenses were made so far, for their ids. */
+let lensCount = 0;
+
+/** The hidden <svg> that holds the filters. */
+function lensStore() {
+    let store = document.getElementById('lens-store');
+    if (!store) {
+        store = svgElement('svg', { id: 'lens-store', width: 0, height: 0, 'aria-hidden': 'true' });
+        store.style.position = 'absolute';
+        document.body.append(store);
+    }
+    return store;
+}
+
+/** Returns the light picture and the middle mask for a shape, making them the first time. */
+function lightFor({ width, height, radius, rim }) {
+    const key = [width, height, radius, rim].join('-');
+    if (!lightCache.has(key)) {
+        const shape = { width, height, radius, rim };
+        lightCache.set(key, { rimLight: paintRimLight(shape), middle: paintMiddleMask(shape) });
+    }
+    return lightCache.get(key);
+}
+
+/** Returns the id of the filter for a shape, making it the first time. */
+function lensFor(shape, middle) {
+    const key = Object.values(shape).join('-');
+    if (!lensCache.has(key)) {
+        const id = `lens-${lensCount}`;
+        lensCount += 1;
+        lensStore().append(buildFilter(id, shape, middle));
+        lensCache.set(key, id);
+    }
+    return lensCache.get(key);
+}
+
+/**
+ * Turns an element into glass by setting custom properties for the stylesheet: --bend, the filter
+ * for backdrop-filter; --margin, how much larger than the glass the bending box has to be;
+ * --rim-light, the highlight picture; and --middle, a mask that keeps a tint off the rim. Call it
+ * again when the element changes size; moving or scaling it with `transform` needs nothing.
+ *
+ * optics, in px: { rim, pull, zoom, soften, frost, fringe }. See rimPull() and lookOffset(). `soften`
+ * blurs all of it, `frost` only the middle, and `fringe` is the share by which red and blue bend
+ * differently from green. Leave frost or fringe at 0 to skip its cost.
+ */
+function applyLens(element, optics) {
+    const width = element.offsetWidth;
+    const height = element.offsetHeight;
+    if (width === 0 || height === 0) {
+        return;
+    }
+
+    const halfHeight = Math.min(width, height) / 2;
+    const radius = Math.min(parseFloat(getComputedStyle(element).borderTopLeftRadius), halfHeight);
+    const rim = Math.min(optics.rim, halfHeight);
+    const margin = Math.ceil(Math.max(optics.pull, 0) * (1 + optics.fringe) + optics.soften * 2);
+    const light = lightFor({ width, height, radius, rim });
+    const id = lensFor({ ...optics, width, height, radius, rim, margin }, light.middle);
+
+    element.style.setProperty('--bend', `url(#${id})`);
+    element.style.setProperty('--margin', `${margin}px`);
+    element.style.setProperty('--rim-light', `url(${light.rimLight})`);
+    element.style.setProperty('--middle', `url(${light.middle})`);
+}
+
+/** Forgets lenses that no element uses any more, so that resizing does not pile them up. */
+function dropUnusedLenses() {
+    const elements = [...document.querySelectorAll('[style*="--bend"]')];
+    const used = new Set(elements.map((element) => element.style.getPropertyValue('--bend')));
+    for (const [key, id] of lensCache) {
+        if (!used.has(`url(#${id})`)) {
+            document.getElementById(id).remove();
+            lensCache.delete(key);
+        }
+    }
+}
+// --- Demo: material per control --------------------------------------
+
+/** Sizes in px; see rimPull() and lookOffset() in lens.js. */
+const OPTICS = {
+    panel: { rim: 44, pull: 56, zoom: 1, soften: 0.9, frost: 4 },
+    pill: { rim: 36, pull: 30, zoom: 1, soften: 0.9, frost: 6 },
+    thumb: { rim: 14, pull: -14, zoom: 1, soften: 0.5, frost: 0 },
+    loupe: { rim: 56, pull: 64, zoom: 1.6, soften: 0.7, frost: 0 },
+};
+
+/** What the two sliders in the bar multiply. 1 is the look it starts with. */
+const look = { strength: 1, frost: 1 };
+
+/** How much further blue bends than green, and red less. Real glass is nearer 0.01. */
+const FRINGE = 0.06;
+
+const query = new URLSearchParams(location.search);
+
+/** ?fallback shows what Safari and Firefox get. */
+const bendsBackdrop = canBendBackdrop() && !query.has('fallback');
+const prefersReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+let fringeIsOn = false;
+
+function addFills(glass) {
+    for (const tone of ['dark', 'light']) {
+        const fill = document.createElement('span');
+        fill.className = `glass__fill glass__fill--${tone}`;
+        glass.prepend(fill);
+    }
+}
+
+function refreshLenses() {
+    for (const element of document.querySelectorAll('.glass--liquid')) {
+        const { rim, pull, zoom, soften, frost } = OPTICS[element.dataset.optics];
+        applyLens(element, {
+            rim,
+            pull: pull * look.strength,
+            zoom: 1 + (zoom - 1) * look.strength,
+            soften,
+            frost: frost * look.frost,
+            fringe: fringeIsOn ? FRINGE : 0,
+        });
+    }
+    dropUnusedLenses();
+}
+
+let refreshFrame = 0;
+
+/** Once per frame at most, however fast a slider is dragged. */
+function refreshLensesSoon() {
+    cancelAnimationFrame(refreshFrame);
+    refreshFrame = requestAnimationFrame(refreshLenses);
+}
+
+function buildKits() {
+    const template = document.getElementById('kit');
+    for (const kit of document.querySelectorAll('.kit')) {
+        kit.append(template.content.cloneNode(true));
+    }
+    for (const glass of document.querySelectorAll('.kit--liquid [data-optics]')) {
+        glass.classList.add('glass--liquid');
+    }
+    document.querySelectorAll('.glass').forEach(addFills);
+}
+
+// --- Demo: page behind the glass -------------------------------------
+
+/** Small repeatable random source, so that the picture is the same on every visit. */
+function seededRandom(seed) {
+    let state = seed;
+    return () => {
+        state = (state * 1664525 + 1013904223) % 4294967296;
+        return state / 4294967296;
+    };
+}
+
+function drawPetal(context, size, hue, light) {
+    const colour = context.createLinearGradient(0, 0, 0, -size);
+    colour.addColorStop(0, `hsl(${hue} 78% ${34 * light}%)`);
+    colour.addColorStop(0.35, `hsl(${hue + 6} 82% ${66 * light}%)`);
+    colour.addColorStop(1, `hsl(${hue + 12} 90% ${93 * light}%)`);
+
+    context.fillStyle = colour;
+    context.beginPath();
+    context.moveTo(0, 0);
+    context.bezierCurveTo(-size * 0.62, -size * 0.3, -size * 0.5, -size * 0.98, -size * 0.1, -size * 0.96);
+    context.lineTo(0, -size * 0.86);
+    context.lineTo(size * 0.1, -size * 0.96);
+    context.bezierCurveTo(size * 0.5, -size * 0.98, size * 0.62, -size * 0.3, 0, 0);
+    context.fill();
+}
+
+function drawStamens(context, size, light) {
+    context.strokeStyle = `hsl(338 70% ${84 * light}%)`;
+    context.fillStyle = `hsl(44 96% ${62 * light}%)`;
+    context.lineWidth = Math.max(size * 0.018, 0.6);
+    for (let index = 0; index < 13; index += 1) {
+        const angle = (index / 13) * Math.PI * 2;
+        const reach = size * (0.26 + 0.12 * ((index * 7) % 3));
+        const x = Math.cos(angle) * reach;
+        const y = Math.sin(angle) * reach;
+        context.beginPath();
+        context.moveTo(0, 0);
+        context.lineTo(x, y);
+        context.stroke();
+        context.beginPath();
+        context.arc(x, y, size * 0.034, 0, Math.PI * 2);
+        context.fill();
+    }
+}
+
+function drawFlower(context, flower) {
+    context.save();
+    context.translate(flower.x, flower.y);
+    context.rotate(flower.turn);
+    context.scale(1, flower.tilt);
+    for (let petal = 0; petal < 5; petal += 1) {
+        context.rotate((Math.PI * 2) / 5);
+        drawPetal(context, flower.size, flower.hue, flower.light);
+    }
+    drawStamens(context, flower.size, flower.light);
+    context.restore();
+}
+
+/** Far to near: small, dark and soft, then sharp, then a few large blurred ones up close. */
+const FLOWER_LAYERS = [
+    { count: 420, smallest: 16, largest: 34, blur: 5, light: 0.5 },
+    { count: 240, smallest: 30, largest: 54, blur: 1.6, light: 0.78 },
+    { count: 120, smallest: 48, largest: 84, blur: 0, light: 1 },
+    { count: 4, smallest: 130, largest: 200, blur: 15, light: 1 },
+];
+
+/** Draws a flower, and again opposite wherever it crosses an edge, so that the tile repeats without a seam. */
+function drawWrapped(context, flower, tile, margin) {
+    const reach = flower.size + margin;
+    for (const shiftX of [-tile.width, 0, tile.width]) {
+        for (const shiftY of [-tile.height, 0, tile.height]) {
+            const x = flower.x + shiftX;
+            const y = flower.y + shiftY;
+            const isVisible = x > -reach
+                && x < tile.width + reach
+                && y > -reach
+                && y < tile.height + reach;
+            if (isVisible) {
+                drawFlower(context, { ...flower, x, y });
+            }
+        }
+    }
+}
+
+function paintFlowerLayer(layer, tile, margin, random) {
+    const canvas = document.createElement('canvas');
+    canvas.width = tile.width + margin * 2;
+    canvas.height = tile.height + margin * 2;
+    const context = canvas.getContext('2d');
+    context.translate(margin, margin);
+
+    for (let index = 0; index < layer.count; index += 1) {
+        const flower = {
+            x: random() * tile.width,
+            y: random() * tile.height,
+            size: layer.smallest + random() * (layer.largest - layer.smallest),
+            turn: random() * Math.PI * 2,
+            tilt: 0.62 + random() * 0.38,
+            hue: 318 + random() * 26,
+            light: layer.light * (0.86 + random() * 0.14),
+        };
+        drawWrapped(context, flower, tile, margin);
+    }
+    return canvas;
+}
+
+/** Each layer is blurred once as a whole. Blurring flower by flower would take thousands of passes. */
+function paintBlossomTile(tile) {
+    const canvas = document.createElement('canvas');
+    canvas.width = tile.width;
+    canvas.height = tile.height;
+    const context = canvas.getContext('2d');
+    const random = seededRandom(11);
+
+    context.fillStyle = '#1c2550';
+    context.fillRect(0, 0, tile.width, tile.height);
+
+    for (const layer of FLOWER_LAYERS) {
+        const margin = Math.ceil(layer.blur * 3);
+        context.filter = layer.blur ? `blur(${layer.blur}px)` : 'none';
+        context.drawImage(paintFlowerLayer(layer, tile, margin, random), -margin, -margin);
+    }
+    return canvas;
+}
+
+function prepareBlossom() {
+    const tile = paintBlossomTile({ width: 1000, height: 1300 });
+    tile.toBlob((blob) => {
+        document.documentElement.style.setProperty('--blossom', `url(${URL.createObjectURL(blob)})`);
+    });
+}
+
+/** Shows one background, the same in both halves, so that both sets of controls sit on equal ground. */
+function showPage(name) {
+    const page = document.getElementById('page');
+    const template = document.getElementById(`page-${name}`);
+    page.replaceChildren();
+    for (let half = 0; half < 2; half += 1) {
+        const column = document.createElement('div');
+        column.className = 'page__half';
+        column.append(template.content.cloneNode(true));
+        page.append(column);
+    }
+    for (const button of document.querySelectorAll('[data-page]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.page === name));
+    }
+    scrollTo(0, 0);
+    watchTones();
+}
+
+// --- Demo: light or dark glass ---------------------------------------
+
+let toneObservers = [];
+
+/**
+ * Turns each glass light or dark to suit the section behind it.
+ *
+ * A page cannot read the pixels under an element, but it does know its own sections. Each
+ * observer watches a one-pixel line through the middle of its glass, so nothing runs while
+ * scrolling except when a section border crosses that line.
+ */
+function watchTones() {
+    toneObservers.forEach((observer) => observer.disconnect());
+    const sections = document.querySelectorAll('.page__half:first-child section');
+
+    toneObservers = [...document.querySelectorAll('.overlay .glass')].map((glass) => {
+        const box = glass.getBoundingClientRect();
+        const middle = Math.round(box.top + box.height / 2);
+        const observer = new IntersectionObserver((entries) => {
+            const current = entries.find((entry) => entry.isIntersecting);
+            if (current) {
+                glass.dataset.tone = current.target.dataset.tone;
+            }
+        }, { rootMargin: `${-middle}px 0px ${middle + 1 - innerHeight}px 0px` });
+
+        sections.forEach((section) => observer.observe(section));
+        return observer;
+    });
+}
+
+// --- Demo: draggable lens --------------------------------------------
+
+/** Where the lens is, where it is heading, and how fast. In px and px per frame. */
+const loupe = { x: 0, y: 0, targetX: 0, targetY: 0, speedX: 0, speedY: 0, frame: 0 };
+
+function drawLoupe() {
+    const element = document.getElementById('loupe');
+    const speed = Math.hypot(loupe.speedX, loupe.speedY);
+    const stretch = Math.min(speed / 260, 0.14);
+    const angle = Math.atan2(loupe.speedY, loupe.speedX);
+
+    // Stretch along the direction of travel: turn, scale, turn back.
+    element.style.transform = `translate(${loupe.x}px, ${loupe.y}px) rotate(${angle}rad) `
+        + `scale(${1 + stretch}, ${1 - stretch}) rotate(${-angle}rad)`;
+}
+
+function settleLoupe() {
+    loupe.speedX = (loupe.speedX + (loupe.targetX - loupe.x) * 0.16) * 0.66;
+    loupe.speedY = (loupe.speedY + (loupe.targetY - loupe.y) * 0.16) * 0.66;
+    loupe.x += loupe.speedX;
+    loupe.y += loupe.speedY;
+
+    const isAtRest = Math.abs(loupe.targetX - loupe.x) < 0.1
+        && Math.abs(loupe.targetY - loupe.y) < 0.1
+        && Math.hypot(loupe.speedX, loupe.speedY) < 0.1;
+    if (isAtRest) {
+        placeLoupe(loupe.targetX, loupe.targetY);
+        return;
+    }
+    drawLoupe();
+    loupe.frame = requestAnimationFrame(settleLoupe);
+}
+
+/** Puts the lens somewhere at once, without the elastic follow. */
+function placeLoupe(x, y) {
+    cancelAnimationFrame(loupe.frame);
+    Object.assign(loupe, { x, y, targetX: x, targetY: y, speedX: 0, speedY: 0, frame: 0 });
+    document.getElementById('loupe').style.transform = `translate(${x}px, ${y}px)`;
+}
+
+function moveLoupe(x, y) {
+    if (prefersReducedMotion.matches) {
+        placeLoupe(x, y);
+        return;
+    }
+    loupe.targetX = x;
+    loupe.targetY = y;
+    if (!loupe.frame) {
+        loupe.frame = requestAnimationFrame(settleLoupe);
+    }
+}
+
+const ARROW_STEPS = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] };
+
+function wireLoupe() {
+    const element = document.getElementById('loupe');
+    let grip = null;
+
+    element.addEventListener('pointerdown', (event) => {
+        element.setPointerCapture(event.pointerId);
+        grip = { x: event.clientX - loupe.targetX, y: event.clientY - loupe.targetY };
+    });
+    element.addEventListener('pointermove', (event) => {
+        if (grip) {
+            moveLoupe(event.clientX - grip.x, event.clientY - grip.y);
+        }
+    });
+    element.addEventListener('lostpointercapture', () => {
+        grip = null;
+    });
+    element.addEventListener('keydown', (event) => {
+        const step = ARROW_STEPS[event.key];
+        if (step) {
+            event.preventDefault();
+            moveLoupe(loupe.targetX + step[0], loupe.targetY + step[1]);
+        }
+    });
+    // Over the headline of the right half, and far enough from the window's edge that the rim does not
+    // pull in the scrollbar.
+    const furthest = document.documentElement.clientWidth - element.offsetWidth - OPTICS.loupe.pull;
+    const { bottom } = document.querySelector('.bar').getBoundingClientRect();
+    placeLoupe(Math.min(innerWidth * 0.83, furthest), bottom);
+}
+
+// --- Demo: controls --------------------------------------------------
+
+function wireSliders() {
+    for (const slider of document.querySelectorAll('.slider')) {
+        slider.querySelector('input').addEventListener('input', (event) => {
+            slider.style.setProperty('--level', event.target.value);
+        });
+    }
+}
+
+function wireTabs() {
+    for (const tabs of document.querySelectorAll('.tabs')) {
+        tabs.addEventListener('click', (event) => {
+            const chosen = event.target.closest('button');
+            if (!chosen) {
+                return;
+            }
+            for (const button of tabs.querySelectorAll('button')) {
+                button.setAttribute('aria-pressed', String(button === chosen));
+            }
+        });
+    }
+}
+
+let driftFrame = 0;
+
+/** Scrolls the page slowly down and back, to show the glass over a moving background. */
+function drift(startTime) {
+    const step = (now) => {
+        const longest = document.documentElement.scrollHeight - innerHeight;
+        const phase = ((now - startTime) / 24000) % 1;
+        scrollTo(0, longest * (0.5 - 0.5 * Math.cos(phase * Math.PI * 2)));
+        driftFrame = requestAnimationFrame(step);
+    };
+    driftFrame = requestAnimationFrame(step);
+}
+
+function toggleDrift(button) {
+    const isOn = driftFrame === 0;
+    button.setAttribute('aria-pressed', String(isOn));
+    if (isOn) {
+        drift(performance.now());
+    } else {
+        cancelAnimationFrame(driftFrame);
+        driftFrame = 0;
+    }
+}
+
+function wireBar() {
+    for (const button of document.querySelectorAll('[data-page]')) {
+        button.addEventListener('click', () => showPage(button.dataset.page));
+    }
+
+    const fringe = document.getElementById('fringe');
+    fringe.disabled = !bendsBackdrop;
+    fringe.addEventListener('click', () => {
+        fringeIsOn = !fringeIsOn;
+        fringe.setAttribute('aria-pressed', String(fringeIsOn));
+        refreshLenses();
+    });
+
+    for (const name of Object.keys(look)) {
+        const slider = document.getElementById(name);
+        slider.disabled = !bendsBackdrop;
+        slider.value = look[name];
+        slider.addEventListener('input', () => {
+            look[name] = slider.valueAsNumber;
+            refreshLensesSoon();
+        });
+    }
+
+    const driftButton = document.getElementById('drift');
+    driftButton.addEventListener('click', () => toggleDrift(driftButton));
+}
+
+// --- Demo: start -----------------------------------------------------
+
+function start() {
+    document.documentElement.classList.toggle('can-bend', bendsBackdrop);
+    if (!bendsBackdrop) {
+        document.getElementById('liquid-name').textContent = 'Liquid glass, without bending';
+    }
+    buildKits();
+    refreshLenses();
+    prepareBlossom();
+    wireBar();
+    wireSliders();
+    wireTabs();
+    showPage(query.get('page') || 'blossom');
+    // After the page, because that brings the scrollbar the lens keeps clear of.
+    wireLoupe();
+    addEventListener('resize', () => {
+        refreshLenses();
+        watchTones();
+    });
+}
+
+start();
+</script>
+</body>
+</html>
