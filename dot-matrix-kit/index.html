@@ -16,7 +16,7 @@
     <script defer src="toast-island.js"></script>
 </head>
 <body>
-    <svg hidden>
+    <svg style="display: none">
         <symbol id="command" viewBox="0 0 12 12">
             <path d="M4 4H2.6A1.6 1.6 0 1 1 4 2.6V9.4A1.6 1.6 0 1 1 2.6 8H9.4A1.6 1.6 0 1 1 8 9.4V2.6A1.6 1.6 0 1 1 9.4 4Z"/>
         </symbol>
@@ -33,7 +33,7 @@
                     <canvas width="460" height="64"></canvas>
                     <button type="button" class="ink">Home</button>
                     <button type="button" class="ink">Search</button>
-                    <button type="button" class="ink">Inbox</button>
+                    <button type="button" class="ink">Inbox<i class="badge"></i></button>
                     <button type="button" class="ink">AI</button>
                     <button type="button" class="ink">Profile</button>
                 </div>
@@ -86,31 +86,31 @@
                             <canvas width="42" height="42"></canvas>
                         </div>
                         <span class="ink">Search commands…</span>
-                        <output class="ink"></output>
-                        <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>K</kbd>
+                        <output class="ink lit"></output>
+                        <kbd class="ink lit skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>K</kbd>
                     </header>
                     <canvas class="scan" width="430" height="12"></canvas>
                     <div class="rows">
                         <div class="lens skin"></div>
-                        <button type="button" data-icon="document" data-busy="Creating…" data-done="Created">
+                        <button type="button" class="bullet" data-icon="document" data-busy="Creating…" data-done="Created">
                             <span class="ink">New Document</span>
                             <span class="ink hint">Design Systems</span>
-                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>N</kbd>
+                            <kbd class="ink skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>N</kbd>
                         </button>
-                        <button type="button" data-icon="rocket" data-busy="Deploying…" data-done="Deployed">
+                        <button type="button" class="bullet" data-icon="rocket" data-busy="Deploying…" data-done="Deployed">
                             <span class="ink">Deploy Production</span>
                             <span class="ink hint">main → edge</span>
-                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>D</kbd>
+                            <kbd class="ink skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>D</kbd>
                         </button>
-                        <button type="button" data-icon="moon" data-busy="Shifting…" data-done="Ceramic Light">
+                        <button type="button" class="bullet" data-icon="moon" data-busy="Shifting…" data-done="Ceramic Light">
                             <span class="ink">Toggle Ceramic Mode</span>
-                            <span class="ink hint">Night ↔ Ceramic</span>
-                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>T</kbd>
+                            <span class="ink hint">Night <b>↔</b> Ceramic</span>
+                            <kbd class="ink skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>T</kbd>
                         </button>
-                        <button type="button" data-icon="link" data-busy="Copying…" data-done="Link copied">
+                        <button type="button" class="bullet" data-icon="link" data-busy="Copying…" data-done="Link copied">
                             <span class="ink">Invite Collaborators</span>
                             <span class="ink hint">Copy team link</span>
-                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>I</kbd>
+                            <kbd class="ink skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>I</kbd>
                         </button>
                     </div>
                 </div>
@@ -152,7 +152,6 @@
         <section class="stage skin" id="toast-island" aria-label="Live toast island">
             <div class="island shell skin">
                 <div class="well skin">
-                    <div class="pool"></div>
                     <div class="lens skin"></div>
                     <canvas width="52" height="52"></canvas>
                     <p role="status"><strong class="ink"></strong> <small class="ink"></small></p>

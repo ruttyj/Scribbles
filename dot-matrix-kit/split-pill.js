@@ -3,7 +3,7 @@
 // Split pill: "Share" stretches into a row of choices by way of a small constellation of dots.
 // A choice folds back into one key that says how it went, and the pill then returns to "Share".
 
-const PILL_LOOK = { pitch: 2.39, size: 1.9, burst: 4.4, spin: 1, turns: true };
+const PILL_LOOK = { pitch: 2.39, size: 1.9, burst: 5.6, spin: 1.1, turn: 6 };
 const SHARE_WIDTH = 168;
 const OPTIONS_WIDTH = 430;
 const STATUS_WIDTH = 212;
@@ -24,10 +24,9 @@ const statusIcon = openCanvas(pillStatus.querySelector('canvas'));
 
 // --- Drawing -------------------------------------------------------------
 
-function drawPillIcon(canvas, shape, opacity, ink) {
-    const dots = placeShape(SHAPES[shape], 22, 22, PILL_LOOK.pitch);
-    dots.forEach((dot) => { dot.opacity = opacity; });
-    drawDots(openCanvas(canvas), dots, PILL_LOOK.size, ink);
+function drawPillIcon(button, shape, pitch, ink) {
+    const canvas = openCanvas(button.querySelector('canvas'));
+    drawDots(canvas, placeShape(SHAPES[shape], 22, 22, pitch), pitch * 0.8, ink);
 }
 
 function fadeLayer(layer, opacity) {
@@ -42,29 +41,29 @@ function layPill(width, mood) {
 }
 
 /** Three turning clusters that spread from the middle, strung on a running wave of dots. */
-function drawConstellation(width, progress) {
+function drawConstellation(width, dusk, progress) {
     clearCanvas(constellation);
     const time = performance.now() / 1000;
-    const spread = inOutCubic(seg(progress, 0.08, 0.82));
+    const spread = inOutCubic(seg(progress, 0.11, 0.82));
     const waves = [[], []];
     for (let index = 0; index < 17; index += 1) {
         const along = index / 16 - 0.5;
         waves[index % 2].push({
             x: 215 + along * lerp(75, width * 0.76, spread),
-            y: 28 + Math.sin(index * 0.566 - time * 8.5) * 5.7 * duskBell(progress),
+            y: 28 + Math.sin(index * 0.566 - time * 8.5 - 2.06) * 5.7 * dusk,
             opacity: 0.25 + 0.6 * Math.cos(along * Math.PI)
         });
     }
-    const warmInk = dotInk({ day: 0, dusk: 1 });
+    const warmInk = inkOf(LIGHT.warm, 0);
     drawDots(constellation, waves[0], 1.8, warmInk);
-    drawDots(constellation, waves[1], 1.8, { ...warmInk, core: LIGHT.violet.core, haloColour: LIGHT.violet.halo });
+    drawDots(constellation, waves[1], 1.8, inkOf(LIGHT.violet, 0));
 
-    const radius = 6.2 + 3.8 * Math.sin(Math.PI * spread);
+    const radius = 5.8 + 4.8 * Math.sin(Math.PI * spread) ** 1.4;
     for (const place of [-0.31, 0, 0.31]) {
         const centre = { x: 215 + place * width * spread, y: 28 };
         const ring = [];
         for (let index = 0; index < 6; index += 1) {
-            const angle = time * TURN_SPEED + (index * Math.PI) / 3;
+            const angle = time * 7 + (index * Math.PI) / 3;
             ring.push({ x: centre.x + Math.cos(angle) * radius, y: centre.y + Math.sin(angle) * radius * 0.7 });
         }
         drawDots(constellation, ring, 2.2, warmInk);
@@ -74,33 +73,34 @@ function drawConstellation(width, progress) {
 
 /** progress 0 is the closed "Share" key, 1 the open row of choices. */
 function drawPillOpening(progress) {
-    const width = lerp(SHARE_WIDTH, OPTIONS_WIDTH, threeActs(progress, 0.24, 0.68));
-    const optionsOpacity = seg(progress, 0.66, 0.8);
-    layPill(width, { day: 0, dusk: duskBell(progress) });
-    fadeLayer(pillTrigger, 1 - seg(progress, 0.04, 0.24));
-    fadeLayer(pillBridge, seg(progress, 0.16, 0.36) * (1 - seg(progress, 0.55, 0.78)));
+    const mood = moodBetween(0, 0, progress);
+    const width = lerp(SHARE_WIDTH, OPTIONS_WIDTH, threeActs(progress, 0.23, 0.69));
+    const optionsOpacity = seg(progress, 0.7, 0.9);
+    layPill(width, mood);
+    fadeLayer(pillTrigger, 1 - seg(progress, 0.06, 0.25));
+    fadeLayer(pillBridge, seg(progress, 0.17, 0.44) * (1 - seg(progress, 0.53, 0.81)));
     fadeLayer(pillOptions, optionsOpacity);
     pillOptionLens.style.opacity = optionsOpacity;
     pillPool.style.opacity = seg(progress, 0.3, 0.6) * (1 - seg(progress, 0.92, 1));
-    drawConstellation(width, progress);
+    drawConstellation(width, mood.dusk, progress);
 }
 
 function drawPillChoice(button, progress) {
-    const mood = { day: dayCurve(progress), dusk: duskBell(progress) };
-    const optionsOpacity = 1 - seg(progress, 0.05, 0.2);
-    layPill(lerp(OPTIONS_WIDTH, STATUS_WIDTH, threeActs(progress, 0.24, 0.68)), mood);
+    const mood = moodBetween(0, 1, progress);
+    const optionsOpacity = 1 - seg(progress, 0.035, 0.175);
+    layPill(lerp(OPTIONS_WIDTH, STATUS_WIDTH, threeActs(progress, 0.23, 0.69)), mood);
     fadeLayer(pillOptions, optionsOpacity);
     pillOptionLens.style.opacity = optionsOpacity;
     pillPool.style.opacity = seg(progress, 0, 0.03);
-    fadeLayer(pillStatus, seg(progress, 0.18, 0.29));
+    fadeLayer(pillStatus, seg(progress, 0.195, 0.335));
 
-    pillStatus.querySelector('span').textContent = progress < 0.61 ? button.dataset.busy : button.dataset.done;
+    setText(pillStatus.querySelector('span'), progress < 0.635 ? button.dataset.busy : button.dataset.done);
     clearCanvas(statusIcon);
     drawMorph(statusIcon, 22, 22, { from: button.dataset.icon, via: 'orbit', to: 'check' }, progress, PILL_LOOK, dotInk(mood));
 }
 
 function drawPillReturn(progress) {
-    layPill(lerp(STATUS_WIDTH, SHARE_WIDTH, threeActs(progress, 0.24, 0.68)), { day: 1 - dayCurve(progress), dusk: duskBell(progress) });
+    layPill(lerp(STATUS_WIDTH, SHARE_WIDTH, threeActs(progress, 0.23, 0.69)), moodBetween(1, 0, progress));
     fadeLayer(pillStatus, 1 - seg(progress, 0.3, 0.5));
     fadeLayer(pillTrigger, seg(progress, 0.5, 0.7));
 }
@@ -109,7 +109,9 @@ function drawPillReturn(progress) {
 
 /** A layer that fades out takes the keyboard focus with it, so hand it on. */
 function passFocus(button) {
-    if (document.activeElement === document.body) {
+    // The browser drops the focus from an inert layer only with its next frame.
+    const isLost = document.activeElement === document.body || document.activeElement.closest('[inert]');
+    if (isLost) {
         button.focus({ preventScroll: true });
     }
 }
@@ -125,7 +127,7 @@ async function closePill() {
 }
 
 async function choosePillOption(button) {
-    await run(1.6, (progress) => drawPillChoice(button, progress));
+    await run(1.55, (progress) => drawPillChoice(button, progress));
     await wait(1.6);
     await run(1.15, drawPillReturn);
     passFocus(pillShare);
@@ -134,7 +136,6 @@ async function choosePillOption(button) {
 for (const button of pillButtons) {
     if (button === pillShare) {
         button.addEventListener('click', openPill);
-        drawPillIcon(button.querySelector('canvas'), 'share', 1, dotInk({ day: 0, dusk: 0 }));
     } else if (button.dataset.icon) {
         button.addEventListener('click', () => choosePillOption(button));
     } else {
@@ -142,10 +143,10 @@ for (const button of pillButtons) {
     }
 }
 
-const dimInk = { ...dotInk({ day: 0, dusk: 0 }), core: [74, 80, 128], halo: 0 };
-drawPillIcon(pillButtons[0].querySelector('canvas'), 'link', 1, dotInk({ day: 0, dusk: 0 }));
-drawPillIcon(pillButtons[1].querySelector('canvas'), 'airdrop', 1, dimInk);
-drawPillIcon(pillButtons[2].querySelector('canvas'), 'send', 1, dimInk);
-drawPillIcon(pillButtons[3].querySelector('canvas'), 'close', 1, { ...dimInk, core: [104, 104, 108] });
+drawPillIcon(pillShare, 'share', PILL_LOOK.pitch, inkOf(LIGHT.blue, 0));
+drawPillIcon(pillButtons[0], 'link', 2.27, inkOf(LIGHT.blue, 0));
+drawPillIcon(pillButtons[1], 'airdrop', 2.27, { ...IDLE_INK, core: [80, 84, 120] });
+drawPillIcon(pillButtons[2], 'send', 2.27, { ...IDLE_INK, core: [80, 84, 120] });
+drawPillIcon(pillButtons[3], 'close', 1.875, { ...IDLE_INK, core: [104, 104, 108] });
 fadeLayer(pillStatus, 0);
 drawPillOpening(0);

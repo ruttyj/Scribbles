@@ -4,6 +4,13 @@
     src: url(inter-latin.woff2) format('woff2');
 }
 
+@font-face {
+    font-family: Inter;
+    font-weight: 100 900;
+    src: url(inter-arrows.woff2) format('woff2');
+    unicode-range: U+2192, U+2194;
+}
+
 * {
     box-sizing: border-box;
 }
@@ -53,10 +60,12 @@ canvas {
 
 /* --- Moods ------------------------------------------------------------- */
 
-/* A skin's own background is its night look. Its day and dusk looks lie on top, faded in by the mood. */
+/* A skin's own background image is its night look. Its day and dusk looks lie on top, faded in by the mood.
+   In full daylight the night look goes, because its black would show as a thin line along every rounded edge. */
 .skin {
     position: relative;
     isolation: isolate;
+    background-size: calc(100% * clamp(0, (.999 - var(--daylight)) * 1000, 1));
 }
 
 .skin::before,
@@ -76,10 +85,25 @@ canvas {
     opacity: var(--dusk);
 }
 
-/* Text warms up with dusk. It turns to its day colour while its surroundings pass through grey, and grows a little bolder. */
-.ink {
+/* Text warms up with dusk and turns to its day colour while its surroundings pass through grey. Dark letters look thinner
+   than bright ones, so they also grow a little bolder, the fine print half as much. */
+.ink,
+.bullet::before {
     color: color-mix(in srgb, color-mix(in srgb, var(--night-ink), var(--dusk-ink) calc(100% * var(--dusk))), var(--day-ink) calc(100% * var(--darkness)));
-    -webkit-text-stroke: calc(.3px * var(--darkness));
+    -webkit-text-stroke: calc(.4px * var(--darkness));
+}
+
+#command-palette header span,
+#command-palette .hint,
+#toast-island small {
+    -webkit-text-stroke-width: calc(.2px * var(--darkness));
+}
+
+/* What is lit like the dots also warms up as quickly as they do. */
+.lit,
+.is-active kbd,
+.is-active::before {
+    --dusk: var(--warmth);
 }
 
 /* --- Stage ------------------------------------------------------------- */
@@ -88,7 +112,9 @@ canvas {
     --day: 0;
     --dusk: 0;
     --daylight: calc(var(--day) * (1 - var(--dusk)));
-    --darkness: clamp(0, (var(--daylight) - .33) / .31, 1);
+    --darkness: clamp(0, (var(--daylight) - .27) / .29, 1);
+    --warmth: clamp(0, (var(--dusk) - .28) / .22, 1);
+    --is-day: clamp(0, (var(--day) - .5) * 1000, 1);
     --night-ink: #fff;
     --dusk-ink: #fff0dc;
     --day-ink: #0e0f13;
@@ -97,31 +123,37 @@ canvas {
     aspect-ratio: 331 / 247;
     overflow: hidden;
     border-radius: 27px;
-    background: radial-gradient(115% 125% at 50% 40%, #101216, #030405);
+    background-image: radial-gradient(115% 125% at 50% 40%, #101216, #030405);
     user-select: none;
     will-change: transform; /* smooths text in shades of grey instead of coloured fringes */
 }
 
 .stage::before {
-    background: radial-gradient(115% 125% at 50% 40%, #f1f5fd, #ced2e1);
+    background: radial-gradient(115% 125% at 50% 40%, #f7faff, #c8d2de);
 }
 
 .stage::after {
     background: radial-gradient(115% 125% at 50% 40%, #463a58, #04030a);
 }
 
+/* On a narrow screen a component shrinks with its tile: tan(atan2(a, b)) is a / b without the units. */
+.stage > * {
+    zoom: min(1, tan(atan2(100vw - 48px, 500px)));
+}
+
 /* --- Shell and well ---------------------------------------------------- */
 
 .shell {
-    background: linear-gradient(#25272c, #1e1f24 18%, #18181c 35%, #161619 50%, #151418 82%, #131215);
-    box-shadow: inset 0 1.4px .5px rgb(255 255 255 / .15), inset 0 0 0 1px rgb(255 255 255 / .045),
-        inset 0 -5.5px 7px 2.5px rgb(0 0 0 / .42), 0 39px 41px -14px rgb(0 0 0 / .67), 0 5px 11px rgb(0 0 0 / .42);
+    --bevel: inset 0 1.4px .5px rgb(255 255 255 / .15), inset 0 0 0 1px rgb(255 255 255 / .045), inset 0 -5.5px 7px 2.5px rgb(0 0 0 / .42);
+    --shade: calc(.66 + .34 * var(--daylight)); /* shadows are deepest in daylight */
+    background-image: linear-gradient(#25272c, #1e1f24 18%, #18181c 35%, #161619 50%, #151418 82%, #131215);
+    box-shadow: var(--bevel), 0 36px 61px -19px rgb(0 0 0 / calc(.75 * var(--shade))), 0 30px 65px -20px rgb(0 0 0 / calc(.77 * var(--shade))),
+        0 11px 22px -5px rgb(0 0 0 / calc(.65 * var(--shade)));
 }
 
 .shell::before {
     background: linear-gradient(#fff 50%, #f0f1fa 88%, #eceef6);
-    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .6), inset 0 -6px 7px 2px rgb(40 50 60 / .09),
-        0 36px 40px 20px rgb(0 0 0 / .16), 0 10px 25px rgb(0 0 0 / .44);
+    box-shadow: 0 1px 5px rgb(0 0 0 / .4), inset 0 0 0 1px rgb(255 255 255 / .6), inset 0 -9.5px 7px -1.5px rgb(40 50 60 / .09);
 }
 
 .shell::after {
@@ -132,7 +164,7 @@ canvas {
 
 .well {
     overflow: hidden;
-    background: linear-gradient(#000, #040406 25%, #0a0a0d 60%, #0d0d0f);
+    background-image: linear-gradient(#000, #040406 25%, #0a0a0d 60%, #0d0d0f);
     box-shadow: inset 0 -1.5px 1px rgb(255 255 255 / .05);
 }
 
@@ -151,24 +183,24 @@ canvas {
 /* The lit key. Its faces are stacked like every skin; motion.js adds one glow per mood around it. */
 .lens {
     --rim: #ecf9ff;
-    --inside: #92a6ff;
-    --near: #afbaff;
-    --far: #6b89ff;
+    --inside: #6a7dc8;
+    --near: #91a3ff;
+    --far: #88a1f6;
     position: absolute;
-    background: radial-gradient(100% 191% at -7% -80%, rgb(255 255 255 / .41), transparent), linear-gradient(#393c49, #08080a);
+    background-image: radial-gradient(62% 40% at 25% 11%, rgb(255 255 255 / .17), transparent), linear-gradient(150deg, #404450, #16161c);
     box-shadow: inset 0 0 .3px .6px rgb(255 255 255 / .36), inset 1.6px -2px .3px var(--rim),
-        inset 2.9px -18px 11px -10px rgb(from var(--inside) r g b / .66);
+        inset 1.9px -8.4px 10.1px -2.6px rgb(from var(--inside) r g b / .89);
 }
 
 .lens::before {
-    background: linear-gradient(100deg, #fff 55%, #edeff5);
+    background: linear-gradient(transparent 80%, rgb(20 30 60 / .06)), linear-gradient(100deg, #fff 55%, #edeff5);
     box-shadow: inset -1.7px 2px .6px #ffffdf, inset -2.1px 7.9px 7.8px -2.3px rgb(255 182 75 / .83);
 }
 
 .lens::after {
-    background: radial-gradient(167% 197% at -22% -49%, rgb(255 255 255 / .71), transparent), linear-gradient(#331540, #262545);
+    background: radial-gradient(72% 40% at 22% 12%, rgb(255 255 255 / .18), transparent), linear-gradient(155deg, #7c7091, #312e41);
     box-shadow: inset -1.4px 2px .6px #f7cccd, inset 1.5px -2px .2px #f1d1ff,
-        inset -4px 10.3px 14.7px -7.3px rgb(250 138 83 / .55), inset 0 -12.7px 9.4px -5.4px rgb(186 129 255 / .57);
+        inset -2.6px 10.3px 16.5px -8.1px rgb(253 111 84 / .71), inset 2.6px -10.4px 12.1px -5.2px rgb(163 112 236 / .77);
 }
 
 .lens i {
@@ -179,17 +211,17 @@ canvas {
 
 .lens .night {
     opacity: calc((1 - var(--day)) * (1 - var(--dusk)));
-    box-shadow: 0 2.2px 8.3px -1.9px var(--near), 0 11.6px 27.4px -3.1px rgb(from var(--far) r g b / .62);
+    box-shadow: -1.8px 4.9px 9.5px -3.8px var(--near), 0 9.5px 27.8px 1.5px rgb(from var(--far) r g b / .44);
 }
 
 .lens .day {
     opacity: var(--daylight);
-    box-shadow: 0 -5.3px 17px -2.7px #ff9b14, 0 9.7px 18.4px -8px rgb(46 52 77 / .63);
+    box-shadow: 2.4px -6px 23.7px -4.2px #f18900, 0 11.1px 21.9px -4.8px rgb(115 112 118 / .81);
 }
 
 .lens .dusk {
     opacity: var(--dusk);
-    box-shadow: 0 -9.7px 28.7px -3.9px rgb(227 109 130 / .7), 0 9.5px 17.9px -5.1px rgb(144 90 249 / .74);
+    box-shadow: 5.3px -4.5px 38.8px -6.9px rgb(251 123 151 / .73), -3.1px 8.6px 19.9px -7.2px rgb(117 90 254 / .85);
 }
 
 /* --- Tab bar ----------------------------------------------------------- */
@@ -216,27 +248,46 @@ canvas {
     top: 6px;
     left: 6.8px;
     width: 88px;
-    height: 52px;
-    border-radius: 26px;
+    height: 52.8px;
+    border-radius: 26.4px;
+}
+
+/* The light that says there is something new in the Inbox. */
+#tab-bar .badge {
+    position: absolute;
+    top: 4.4px;
+    left: calc(50% + 6.8px);
+    width: 16px;
+    height: 16px;
+    background: radial-gradient(circle, color-mix(in srgb, #f6f6ff, #ffe6d2 calc(100% * var(--dusk))) 1px, rgb(170 165 255 / .3) 1.6px, transparent 7px);
+    animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    50% {
+        opacity: .4;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #tab-bar .badge {
+        animation: none;
+    }
 }
 
 #tab-bar button {
-    --night-ink: #7c7c86;
+    --night-ink: rgb(235 235 255 / .385);
+    --dusk-ink: rgb(252 226 214 / .74);
     position: relative;
     flex: 1;
-    padding-top: 36px;
+    padding-top: 34.6px;
     font-size: 10px;
     font-weight: 600;
     letter-spacing: .04em;
 }
 
-#tab-bar button[aria-current],
-#tab-bar.is-dusk button {
+#tab-bar button[aria-current] {
     --night-ink: #fff;
-}
-
-#tab-bar.is-dusk button {
-    --night-ink: #fbe9e4;
 }
 
 /* --- Split pill -------------------------------------------------------- */
@@ -282,7 +333,7 @@ canvas {
 
 #split-pill button,
 #split-pill .status {
-    font-size: 13px;
+    font-size: 13.5px;
     font-weight: 600;
     letter-spacing: -.005em;
     white-space: nowrap;
@@ -312,6 +363,8 @@ canvas {
 }
 
 #split-pill .status span {
+    --darkness: min(1, 1.6 * var(--daylight)); /* it turns dark sooner, because it lies on a bright key */
+    --dusk-ink: #eed9c8;
     position: relative;
 }
 
@@ -331,6 +384,11 @@ canvas {
 #split-pill .options button {
     flex: 1;
     gap: 9px;
+    font-size: 12.75px;
+}
+
+#split-pill .ink {
+    padding-top: 2.6px;
 }
 
 #split-pill .options .icon {
@@ -346,10 +404,6 @@ canvas {
     background: rgb(255 255 255 / .03);
 }
 
-#split-pill.is-dusk .status span {
-    --night-ink: #ffe9cd;
-}
-
 /* --- Command palette --------------------------------------------------- */
 
 #command-palette .shell {
@@ -360,7 +414,7 @@ canvas {
 #command-palette .well {
     width: 430px;
     height: 255px;
-    padding: 9px 10px;
+    padding: 9.5px 10px;
     border-radius: 16px;
 }
 
@@ -371,18 +425,23 @@ canvas {
     padding-right: 4px;
 }
 
-#command-palette header > .ink {
-    --night-ink: #4b4b55;
-    --day-ink: #878b98;
+#command-palette header span {
+    --night-ink: rgb(233 242 255 / .275);
+    --dusk-ink: rgb(233 242 255 / .275);
+    --day-ink: #6d707b;
     margin-left: 15px;
     font-size: 14px;
+    font-weight: 330;
 }
 
 #command-palette output.ink {
-    --night-ink: #d6dcf5;
-    --day-ink: #a8620c;
+    --darkness: clamp(0, (var(--daylight) - .43) * 1000, 1); /* it changes colour at once */
+    --night-ink: #c8d3f0;
+    --dusk-ink: #f6d5b4;
+    --day-ink: #a65b04;
     flex: 1;
-    margin-right: 12px;
+    margin-right: 13px;
+    padding-top: 1px;
     font-size: 11.5px;
     font-weight: 600;
     text-align: right;
@@ -404,58 +463,66 @@ canvas {
 }
 
 #command-palette kbd {
+    --night-ink: #63636c;
+    --dusk-ink: #8b8698;
+    --day-ink: #767986;
     display: flex;
     gap: 1px;
     align-items: center;
-    padding: 0 8px;
+    padding: 1.6px 7px 0;
     border-radius: 6.5px;
     background: rgb(255 255 255 / .025);
     box-shadow: inset 0 1px rgb(255 255 255 / .03);
-    color: #63636c;
-    font: 500 10.4px/19px Inter, sans-serif;
+    font: 450 10.4px/17.4px Inter, sans-serif;
 }
 
 #command-palette kbd svg {
-    width: 9px;
+    width: 8.6px;
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.05;
-}
-
-#command-palette header kbd {
-    border-radius: 8px;
-    color: #c9c9ce;
-    font-size: 10.8px;
-    line-height: 23px;
+    stroke-width: 1.25;
 }
 
 #command-palette kbd::before {
-    background: linear-gradient(#d6dae4, #e4e7ee);
+    background: linear-gradient(rgb(20 22 34 / .08), rgb(20 22 34 / .02));
     box-shadow: 0 1.4px .8px rgb(60 64 78 / .5);
+    opacity: var(--daylight);
+}
+
+#command-palette header kbd {
+    --darkness: var(--is-day);
+    --night-ink: #bfbdc6;
+    --dusk-ink: #fff3f0;
+    --day-ink: #3a3c41;
+    padding: 0 8.6px;
+    border-radius: 8px;
+    background: rgb(255 255 255 / .05);
+    font-size: 10.8px;
+    font-weight: 350;
+    line-height: 23px;
 }
 
 #command-palette header kbd::before {
     background: #fff;
-}
-
-#command-palette kbd::after {
-    background: rgb(255 255 255 / .02);
+    box-shadow: 0 1.4px .8px rgb(60 64 78 / .5), 0 2px 4px rgb(60 64 78 / .3);
+    opacity: var(--is-day);
 }
 
 #command-palette .scan {
     position: absolute;
-    top: 50px;
+    top: 52.4px;
     left: 0;
 }
 
 #command-palette header::after {
     content: '';
     position: absolute;
-    top: 60px;
+    top: 60.5px;
     left: 52px;
     width: 358px;
     height: 1px;
-    background: linear-gradient(90deg, transparent, rgb(140 140 155 / .22) 20%, rgb(140 140 155 / .22) 80%, transparent);
+    background: linear-gradient(90deg, transparent, rgb(140 140 155) 20%, rgb(140 140 155) 80%, transparent);
+    opacity: calc(.1 + .12 * var(--daylight));
 }
 
 #command-palette .rows {
@@ -481,18 +548,23 @@ canvas {
 }
 
 /* The bullet in front of a row. */
-#command-palette button::before {
+#command-palette .bullet::before {
+    --darkness: var(--is-day);
+    --night-ink: rgb(255 255 255 / .1);
+    --dusk-ink: rgb(255 255 255 / .1);
+    --day-ink: rgb(50 54 70 / .27);
     content: '';
     width: 3.5px;
     height: 3.5px;
     margin: 0 -.4px 0 1px;
     border-radius: 50%;
-    background: #232328;
+    background: currentColor;
 }
 
-#command-palette button .ink {
-    --night-ink: #c8c8d2;
-    --day-ink: #2b2f37;
+#command-palette button span {
+    --night-ink: #d1d4e6;
+    --dusk-ink: #d8d0e3;
+    --day-ink: #161a26;
     flex: 1;
     font-size: 13.4px;
     font-weight: 550;
@@ -500,79 +572,56 @@ canvas {
 }
 
 #command-palette button .hint {
-    --night-ink: #4c4c54;
-    --day-ink: #8e929d;
+    --night-ink: rgb(245 245 250 / .24);
+    --dusk-ink: rgb(255 250 255 / .31);
+    --day-ink: #7a7d87;
     flex: none;
+    padding-top: .9px;
     font-size: 11px;
-    font-weight: 400;
-    letter-spacing: .025em;
+    font-weight: 330;
+    letter-spacing: .032em;
 }
 
 #command-palette .is-active::before {
-    width: 5.5px;
-    height: 5.5px;
-    margin: 0 -1.4px 0 0;
-    background: #fff;
+    --night-ink: #f3f8ff;
+    --dusk-ink: #f8dbba;
+    --day-ink: #cb7312;
+    width: 5px;
+    height: 5px;
+    margin: 0 -1.2px 0 .3px;
 }
 
-#command-palette .is-active .ink {
+#command-palette .is-active span {
     --night-ink: #fff;
+    --dusk-ink: #f4dfb9;
     --day-ink: #0b0c0f;
 }
 
+/* The reel's double arrow is smaller than Inter's. */
+#command-palette .hint b {
+    display: inline-block;
+    margin: 0 -2.1px;
+    font-weight: 450;
+    scale: .7 .78;
+}
+
 #command-palette .is-active .hint {
-    --night-ink: #77777f;
-    --day-ink: #6d7280;
+    --night-ink: rgb(245 245 250 / .32);
+    --dusk-ink: rgb(255 250 255 / .43);
+    --day-ink: #61646e;
 }
 
 #command-palette .is-active kbd {
-    background: rgb(150 165 255 / .16);
-    color: #fff;
+    --darkness: var(--is-day);
+    --night-ink: #dfeeff;
+    --dusk-ink: #fcd096;
+    --day-ink: #975502;
+    background: color-mix(in srgb, color-mix(in srgb, rgb(140 170 255 / .12), rgb(255 150 40 / .12) calc(100% * var(--dusk))),
+        rgb(250 170 50 / .2) calc(100% * var(--is-day)));
 }
 
 #command-palette .is-active kbd::before {
-    background: #f6e7d0;
-}
-
-#command-palette.is-dusk .is-active .ink,
-#command-palette.is-dusk output.ink {
-    --night-ink: #ffe9c8;
-}
-
-#command-palette.is-dusk .is-active .hint {
-    --night-ink: #b3a5b9;
-}
-
-#command-palette.is-dusk .is-active::before {
-    background: #ffd9a0;
-}
-
-#command-palette.is-dusk .is-active kbd {
-    color: #ffe3b8;
-}
-
-#command-palette.is-dusk .is-active kbd::after {
-    background: rgb(190 130 90 / .38);
-}
-
-#command-palette.is-day kbd {
-    color: #7d818c;
-}
-
-#command-palette.is-day header kbd {
-    color: #34373f;
-}
-
-#command-palette.is-day .is-active kbd {
-    color: #a8620c;
-}
-
-#command-palette.is-day button::before {
-    background: #b6bac4;
-}
-
-#command-palette.is-day .is-active::before {
-    background: #cb7312;
+    background: none;
 }
 
 /* --- Radial dial ------------------------------------------------------- */
@@ -610,13 +659,13 @@ canvas {
 }
 
 #radial-dial button {
-    --night-ink: #4d4d54;
+    --night-ink: #444449;
     position: absolute;
     top: 86px;
     left: calc(50% - 38px);
     width: 76px;
     height: 68px;
-    padding-top: 40px;
+    padding-top: 37.4px;
     border-radius: 16px;
     font-size: 9.5px;
     font-weight: 650;
@@ -644,31 +693,32 @@ canvas {
 }
 
 #radial-dial .is-armed {
-    --night-ink: #fff;
+    --night-ink: #dde2f2;
 }
 
 #radial-dial output {
     position: relative;
     grid-area: 1 / 1;
-    padding: 0 14px;
-    border-radius: 13px;
+    padding: 0 15.6px;
+    border-radius: 14px;
     background: linear-gradient(#22232a, #131418);
     box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07), inset 0 1px rgb(255 255 255 / .05), 0 5px 9px rgb(0 0 0 / .3);
-    font-size: 12px;
+    font-size: 11.7px;
     font-weight: 700;
     letter-spacing: -.01em;
-    line-height: 26.4px;
-    translate: 0 -120px;
+    line-height: 27.6px;
+    translate: 0 -118.2px;
 }
 
 #radial-dial output:empty {
     display: none;
 }
 
-#radial-dial.is-day output {
+#radial-dial .is-done {
     background: linear-gradient(#fff 55%, #f6f5fa);
     box-shadow: inset 0 0 0 1px #ead9c4, 0 7px 14px rgb(50 60 80 / .16);
     color: #17181d;
+    -webkit-text-stroke: .35px;
 }
 
 /* --- Drum picker ------------------------------------------------------- */
@@ -683,14 +733,14 @@ canvas {
     width: 332px;
     height: 200px;
     border-radius: 26px;
-    background: linear-gradient(#000 20%, #08080a 36%, #08080a 85%, #020204);
+    background-image: linear-gradient(#000 20%, #08080a 36%, #08080a 85%, #020204);
     cursor: ns-resize;
     touch-action: none;
 }
 
 #drum-picker .well::before {
-    background: linear-gradient(#d6dae5, #d1d7e1 30%, #dde1e9 80%, #d7dce7);
-    box-shadow: inset 0 -1.5px 1px #fff, inset 0 1px 1px rgb(0 0 0 / .12), inset 0 7px 12px rgb(0 0 0 / .13);
+    background: linear-gradient(#d7dbe5 35%, #e1e5ed 75%);
+    box-shadow: inset 0 -1.5px 1px #fff, inset 0 2.5px 12px rgb(0 0 0 / .22);
 }
 
 #drum-picker .well::after {
@@ -701,7 +751,7 @@ canvas {
 /* Each drum is a soft cylinder. */
 #drum-picker [role=spinbutton] {
     width: 106px;
-    background: linear-gradient(90deg, rgb(0 0 0 / .027), rgb(255 255 255 / .022), rgb(0 0 0 / .027));
+    background: linear-gradient(90deg, rgb(0 0 0 / .027), rgb(255 255 255 / calc(.022 + .16 * var(--daylight))), rgb(0 0 0 / .027));
 }
 
 #drum-picker [role=spinbutton]:first-child {
@@ -719,9 +769,11 @@ canvas {
     pointer-events: none;
 }
 
-/* This lens is too wide for the usual sheen from its corner. At dusk, well and lens let the day behind them shine through. */
+/* This lens is darker than the others. At dusk, well and lens let the day behind them shine through. */
 #drum-picker .lens {
-    background: radial-gradient(220px 28px at 33.5% 3.5%, rgb(255 255 255 / .21), transparent), linear-gradient(#0d0f15, #111319);
+    background-image: radial-gradient(220px 28px at 33.5% 3.5%, rgb(255 255 255 / .21), transparent), linear-gradient(#0d0f15, #111319);
+    box-shadow: inset 0 0 .3px .6px rgb(255 255 255 / .36), inset 1.6px -2px .3px var(--rim),
+        inset 2.9px -18px 11px -10px rgb(146 166 255 / .66);
 }
 
 #drum-picker .lens::before {
@@ -762,6 +814,7 @@ canvas {
 /* --- Toast island ------------------------------------------------------ */
 
 #toast-island {
+    --darkness: clamp(0, (var(--daylight) - .32) / .28, 1); /* a little later than elsewhere */
     gap: 24px;
     align-content: center;
 }
@@ -780,15 +833,6 @@ canvas {
     border-radius: 32px;
 }
 
-/* The medallion's light on the well around it. */
-#toast-island .pool {
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(circle 72px at 32px, color-mix(in srgb, color-mix(in srgb, #7a97fc, #ff9b14 calc(100% * var(--day))),
-        #e37091 calc(100% * var(--dusk))), transparent);
-    opacity: calc(.12 + .1 * var(--daylight));
-}
-
 #toast-island .island .lens {
     top: 6px;
     left: 6px;
@@ -799,14 +843,14 @@ canvas {
 
 #toast-island [data-outcome=good] {
     --rim: #bffbe4;
-    --inside: #28a078;
+    --inside: #2d9f68;
     --near: #64c8a0;
     --far: #3aa382;
 }
 
 #toast-island [data-outcome=alarm] {
     --rim: #fbcbd0;
-    --inside: #be4650;
+    --inside: #b6403f;
     --near: #dc6e78;
     --far: #b44650;
 }
@@ -838,14 +882,14 @@ canvas {
     --dusk-ink: #9d94a6;
     --day-ink: #62656e;
     font-size: 11px;
-    letter-spacing: .012em;
+    letter-spacing: .02em;
 }
 
 #toast-island .percent {
     position: absolute;
     top: 17px;
-    right: 17.4px;
-    color: color-mix(in srgb, #c8cdff, #eed9c8 calc(100% * var(--dusk)));
+    right: 20px;
+    color: color-mix(in srgb, #9ca0c7, #c2b19a calc(100% * var(--dusk)));
     font-size: 11px;
     font-weight: 500;
     letter-spacing: .04em;
@@ -856,27 +900,26 @@ canvas {
     left: 68.2px;
 }
 
-/* A bar this thin has only a small shadow. */
 #toast-island .rail {
-    padding: 3px;
+    --bevel: inset 0 1.4px .5px rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .045);
+    padding: 4px 4px 3px;
     border-radius: 20px;
-    box-shadow: inset 0 1.4px .5px rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .045), 0 3px 6px rgb(0 0 0 / .4);
 }
 
 #toast-island .rail::before {
-    box-shadow: 0 10px 21px rgb(0 0 0 / .55);
+    box-shadow: none;
 }
 
 #toast-island .rail .well {
     display: flex;
-    height: 34px;
-    padding: 3px;
+    height: 33px;
+    padding: 2px 2px 3px;
     overflow: visible;
-    border-radius: 17px;
+    border-radius: 16.5px;
 }
 
 #toast-island .rail .lens {
-    inset: 3px auto 3px 3px;
+    inset: 2px auto 3px 2px;
     width: 71px;
     border-radius: 14px;
 }
@@ -884,10 +927,10 @@ canvas {
 #toast-island button {
     --night-ink: #7a7a82;
     --dusk-ink: #928b9d;
-    --day-ink: #62656e;
+    --day-ink: #747882;
     position: relative;
     width: 71px;
-    padding-top: 3.8px;
+    padding-top: 3px;
     border-radius: 14px;
     font-size: 11.5px;
     font-weight: 625;

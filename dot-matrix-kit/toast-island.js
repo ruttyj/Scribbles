@@ -3,7 +3,7 @@
 // Live toast island: the rail below starts a job. The island widens, counts the job up on a row of dots and then
 // says how it went, each outcome in a light of its own.
 
-const TOAST_LOOK = { pitch: 2.52, size: 1.9, burst: 4.6, spin: 1, turns: true };
+const TOAST_LOOK = { pitch: 2.52, size: 1.9, burst: 5.6, spin: 1.1, turn: 7.5 };
 const BUSY_WIDTH = 408;
 const RAIL_STEP = 71;
 const PROGRESS_DOTS = 38;
@@ -58,31 +58,34 @@ function placeRailLens() {
 
 // --- Drawing -------------------------------------------------------------
 
-/** The dots up to `share` are lit, and the last of them is the brightest. */
-function drawCount(share, ink) {
+/** The first `lit` dots shine, and while the job runs the last of them is the brightest. */
+function drawCount(lit, ink) {
     clearCanvas(progressRow);
-    const lit = Math.ceil(share * PROGRESS_DOTS);
     const dots = [];
     for (let index = 0; index < PROGRESS_DOTS; index += 1) {
         dots.push({ x: 8 + index * 7.4, y: 8, opacity: index < lit ? 1 : 0.025 });
     }
     drawDots(progressRow, dots, 2.1, ink);
 
-    if (share > 0 && share < 1) {
-        drawDots(progressRow, [dots[lit - 1]], 2.9, { ...ink, halo: 0.6 });
+    if (lit > 0 && lit < PROGRESS_DOTS) {
+        drawDots(progressRow, [dots[lit - 1]], 2.9, { ...ink, halo: 0.45 });
     }
 }
 
 function showToastTexts([title, detail], percent) {
-    toastTitle.textContent = title;
-    toastDetail.textContent = detail;
-    toastPercent.textContent = percent;
+    setText(toastTitle, title);
+    setText(toastDetail, detail);
+    setText(toastPercent, percent);
 }
 
 function drawToast(from, job, progress) {
     const isDone = progress >= DONE_AT;
     const outcome = OUTCOMES[job.outcome];
-    const mood = { day: lerp(OUTCOMES[from.outcome].day, outcome.day, dayCurve(progress)), dusk: duskBell(progress) };
+    const isPastDusk = progress > 0.5;
+    const mood = moodBetween(OUTCOMES[from.outcome].day, outcome.day, progress);
+    if (isPastDusk && job.outcome === 'alarm') {
+        mood.dusk **= 1.4; // red breaks through sooner than the other lights
+    }
     showMood(toastStage, mood);
     toastShell.style.scale = 1 + 0.015 * mood.dusk;
 
@@ -90,7 +93,6 @@ function drawToast(from, job, progress) {
     toastWell.style.width = `${lerp(wide, job.width, inOutCubic(seg(progress, 0.694, 1)))}px`;
 
     // The colours of the outcome change behind the deepest dusk, where nobody can see it.
-    const isPastDusk = progress > 0.5;
     toastStage.dataset.outcome = isPastDusk ? job.outcome : from.outcome;
     toastMedallion.dataset.outcome = isPastDusk ? job.outcome : 'busy';
 
@@ -98,13 +100,14 @@ function drawToast(from, job, progress) {
     const morph = { from: job.icon, via: 'vortex', to: job.endIcon };
     drawMorph(toastIcon, 26, 26, morph, progress, TOAST_LOOK, dotInk(mood, isPastDusk ? outcome.light : LIGHT.blue));
 
+    // The dots count a little slower than the figure, so they are still on their way when the result appears.
+    const lit = Math.min(PROGRESS_DOTS, Math.ceil(seg(progress, 0.05, 0.76) * PROGRESS_DOTS));
     if (isDone) {
         showToastTexts(job.done, '');
-        drawCount(1, outcome.count);
+        drawCount(lit, outcome.count);
     } else {
-        const share = seg(progress, 0.06, DONE_AT);
-        showToastTexts(job.busy, `${Math.floor(share * 100)}%`);
-        drawCount(share, inkOf(mixLights(BUSY_COUNT, DUSK_COUNT, mood.dusk), 0));
+        showToastTexts(job.busy, `${Math.floor(seg(progress, 0.06, DONE_AT) * 100)}%`);
+        drawCount(lit, inkOf(mixLights(BUSY_COUNT, DUSK_COUNT, mood.dusk), 0));
     }
 }
 

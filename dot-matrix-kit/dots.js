@@ -40,8 +40,8 @@ const SHAPE_ROWS = {
     // In-between shapes of the morphs. Orbit and vortex turn while they are shown.
     warp: '....#..../..#####../.#######./#########/.#######./..#####../....#....',
     orbit: '..#####../.#.....#./#..#.#..#/#...#...#/#..#.#..#/.#.....#./..#####..',
-    vortex: '..###..../.##..##../##....#../.#..##..#/.#..##..#/..#....##/..##..##./....###..',
-    horizon: '..#.#.#../...###.../..#####../#########/.#######./..#####../...###...',
+    vortex: '..###..../.##..##../##....#../#..##..#./#..##..#./..#....##/..##..##./....###..',
+    horizon: '....#..../...###.../..#####../#########/.#######./..#####../...###...',
 
     0: '.###./#...#/#..##/#.#.#/##..#/#...#/.###.',
     1: '..#../.##../..#../..#../..#../..#../.###.',
@@ -58,6 +58,12 @@ const SHAPE_ROWS = {
     P: '####./#...#/#...#/####./#..../#..../#....'
 };
 
+/** A fixed, scattered number 0..1 for every whole number. */
+function scatter(number) {
+    const wave = Math.sin(number * 127.1 + 11.7) * 43758.5453;
+    return wave - Math.floor(wave);
+}
+
 /** Lit cells as { x, y }, counted in dots from the shape's centre. */
 function readShape(picture) {
     const rows = picture.split('/');
@@ -69,7 +75,10 @@ function readShape(picture) {
             }
         }
     });
-    return cells;
+
+    // Morphs send the nth dot of one shape to the nth of the next, so the order must not follow the rows.
+    const rank = (cell) => scatter(cell.x + cell.y * 10);
+    return cells.sort((a, b) => rank(a) - rank(b));
 }
 
 const SHAPES = {};
@@ -101,16 +110,15 @@ function clearCanvas(context) {
 const LIGHT = {
     blue: { core: [218, 231, 255], halo: [122, 151, 252] },
     violet: { core: [214, 190, 255], halo: [140, 90, 255] },
-    warm: { core: [255, 216, 194], halo: [255, 138, 66] },
-    peach: { core: [255, 216, 194], halo: [255, 167, 130] },
+    warm: { core: [255, 214, 184], halo: [255, 164, 113] },
     white: { core: [226, 222, 234], halo: [226, 222, 234] },
-    green: { core: [98, 235, 165], halo: [30, 190, 110] },
-    red: { core: [255, 110, 110], halo: [235, 40, 50] },
-    dark: { core: [30, 24, 23], halo: [30, 24, 23] }
+    green: { core: [110, 247, 185], halo: [38, 214, 144] },
+    red: { core: [255, 138, 140], halo: [240, 60, 67] },
+    dark: { core: [28, 26, 36], halo: [28, 26, 36] }
 };
 
 /** Dots of icons that are switched off. */
-const IDLE_INK = { core: [54, 54, 60], haloColour: [0, 0, 0], halo: 0, swell: 1 };
+const IDLE_INK = { core: [63, 63, 71], haloColour: [0, 0, 0], halo: 0, swell: 1 };
 
 const haloPictures = new Map();
 
@@ -152,33 +160,41 @@ function inkOf(light, darkness) {
         core: mixColours(light.core, LIGHT.dark.core, darkness),
         haloColour: light.halo,
         halo: 0.36 * (1 - darkness),
-        swell: 1 + 0.15 * darkness
+        swell: 1 + 0.1 * darkness
     };
 }
 
-/** How dots of a light look in a mood: they warm up as dusk falls and turn dark in daylight. */
+/** How dots of a light look in a mood: they warm up as dusk falls. While the day breaks they fade away, and dark dots take over. */
 function dotInk(mood, light = LIGHT.blue) {
+    const daylight = mood.day * (1 - mood.dusk);
+    if (daylight > 0.42) {
+        return { ...inkOf(LIGHT.dark, 1), opacity: seg(daylight, 0.4, 0.97) };
+    }
+
     // In steps, so that only a few halo pictures are ever made.
     const warmth = Math.round(seg(mood.dusk, 0.28, 0.5) * 8) / 8;
-    return inkOf(mixLights(light, LIGHT.warm, warmth), seg(mood.day * (1 - mood.dusk), 0.33, 0.64));
+    return { ...inkOf(mixLights(light, LIGHT.warm, warmth), 0), opacity: 1 - seg(daylight, 0.22, 0.44) };
 }
 
-/** Draws dots of diameter `size`. A dot may carry its own `opacity`. */
+/**
+ * Draws dots of diameter `size`. A dot may carry its own `opacity`, and so may the ink.
+ * Every dot shines on the ones drawn before it, row by row, so a dense shape takes on the colour of the shine
+ * while the dots of a thin line stay white.
+ */
 function drawDots(context, dots, size, ink) {
     const reach = size * 3.2;
     const picture = haloPicture(ink.haloColour);
-    for (const dot of dots) {
+    context.fillStyle = `rgb(${ink.core.map(Math.round).join(',')})`;
+    for (const dot of dots.toSorted((a, b) => a.y - b.y)) {
+        const opacity = (dot.opacity ?? 1) * (ink.opacity ?? 1);
         // The shine of a dim dot fades faster than the dot itself.
-        const shine = ink.halo * (dot.opacity ?? 1) ** 2;
+        const shine = ink.halo * opacity ** 2;
         if (shine > 0.004) {
             context.globalAlpha = shine;
             context.drawImage(picture, dot.x - reach, dot.y - reach, reach * 2, reach * 2);
         }
-    }
 
-    context.fillStyle = `rgb(${ink.core.map(Math.round).join(',')})`;
-    for (const dot of dots) {
-        context.globalAlpha = dot.opacity ?? 1;
+        context.globalAlpha = opacity;
         context.beginPath();
         context.arc(dot.x, dot.y, (size * ink.swell) / 2, 0, Math.PI * 2);
         context.fill();
@@ -193,12 +209,6 @@ function placeShape(shape, x, y, pitch) {
 
 // --- Morphs --------------------------------------------------------------
 
-/** A fixed, scattered number 0..1 for dot `index`. */
-function scatter(index) {
-    const wave = Math.sin(index * 127.1 + 11.7) * 43758.5453;
-    return wave - Math.floor(wave);
-}
-
 function turnShape(shape, angle) {
     const cosine = Math.cos(angle);
     const sine = Math.sin(angle);
@@ -206,46 +216,47 @@ function turnShape(shape, angle) {
 }
 
 /**
- * A shape blown apart: `cloud` 0 is the shape itself, 1 is a loose cloud of its dots around (0, 0) in CSS pixels.
- * Each dot leaves in its own time, swirls by about `spin` radians and ends about `burst` pixels further out.
+ * Dots on their way from one shape to the other, around (0, 0) in CSS pixels. Each leaves in its own time and flies
+ * straight, while all of them swing `burst` pixels out and `spin` radians round. Spare dots fade in or out on the way.
  */
-function blowApart(shape, cloud, { pitch, burst, spin }) {
-    return shape.map((cell, index) => {
-        const delay = scatter(index) * 0.3;
-        const share = seg(cloud, delay, delay + 0.7);
-        const eased = share * (2 - share);
-        const angle = Math.atan2(cell.y, cell.x) + spin * eased * (0.6 + 0.8 * scatter(index + 50));
-        const radius = Math.hypot(cell.x, cell.y) * pitch + burst * eased * 2 * scatter(index + 90);
-        return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius };
-    });
-}
+function flyDots(from, to, share, { pitch, burst, spin }) {
+    const dots = [];
+    for (let index = 0; index < Math.max(from.length, to.length); index += 1) {
+        const start = from[index % from.length];
+        const end = to[index % to.length];
+        const delay = 0.13 * scatter(index);
+        const flown = seg(share, delay, delay + 0.87);
+        const x = lerp(start.x, end.x, smoothstep(flown)) * pitch;
+        const y = lerp(start.y, end.y, smoothstep(flown)) * pitch;
 
-/** Dots of shape `from` on their way to `to`. The shapes change places as a cloud, while the dots are dim. */
-function flyDots(from, to, share, look) {
-    const isLeaving = share < 0.55;
-    const cloud = isLeaving ? share / 0.55 : (1 - share) / 0.45;
-    const dots = blowApart(isLeaving ? from : to, cloud, look);
-    for (const dot of dots) {
-        dot.opacity = 1 - 0.62 * cloud;
+        const swing = Math.sin(Math.PI * flown);
+        const angle = Math.atan2(y, x) + spin * swing;
+        const radius = Math.hypot(x, y) + burst * swing;
+
+        let opacity = 1 - 0.3 * swing;
+        if (index >= from.length) {
+            opacity *= flown;
+        }
+        if (index >= to.length) {
+            opacity *= 1 - flown;
+        }
+        dots.push({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, opacity });
     }
     return dots;
 }
 
-const TURN_SPEED = 7; // radians a second
-
 /**
  * Draws `from` turning into `to` by way of the shape `via`, centred on (x, y).
- * look: { pitch, size, burst, spin, turns }, where `turns` says that the middle shape rotates.
+ * look: { pitch, size, burst, spin, turn }, where `turn` is how fast the middle shape rotates, in radians a second.
  */
 function drawMorph(context, x, y, morph, progress, look, ink) {
-    const angle = look.turns ? (performance.now() / 1000) * TURN_SPEED : 0;
-    const middle = turnShape(SHAPES[morph.via], angle);
+    const middle = turnShape(SHAPES[morph.via], (performance.now() / 1000) * look.turn);
     let dots;
     if (progress < 0.5) {
-        dots = flyDots(SHAPES[morph.from], middle, seg(progress, 0.02, 0.35), look);
+        dots = flyDots(SHAPES[morph.from], middle, seg(progress, 0.025, 0.35), look);
     } else {
-        // The way out swirls back, and further.
-        dots = flyDots(middle, SHAPES[morph.to], seg(progress, 0.61, 0.95), { ...look, spin: look.spin * -1.6 });
+        // On the second flight they swing the other way, and further.
+        dots = flyDots(middle, SHAPES[morph.to], seg(progress, 0.615, 0.945), { ...look, spin: look.spin * -1.75 });
     }
 
     for (const dot of dots) {

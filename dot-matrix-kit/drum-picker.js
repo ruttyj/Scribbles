@@ -39,7 +39,7 @@ function drumLabel(drum, place) {
 function drawNumeral(label, x, turn, inks) {
     const angle = turn * 0.52;
     const focus = Math.exp(-(turn ** 2) * 4.5);
-    const opacity = lerp(0.055 * Math.cos(angle) ** 2, 1, focus);
+    const opacity = lerp(inks.restOpacity * Math.cos(angle) ** 2, 1, focus);
     const squash = Math.max(0.35, Math.cos(angle));
 
     const dots = [];
@@ -70,9 +70,13 @@ function drawStream(seconds, dusk) {
 }
 
 function drawDrums(seconds, mood) {
-    const light = mood.dusk > 0.23 ? LIGHT.peach : LIGHT.blue;
+    const light = mood.dusk > 0.23 ? LIGHT.warm : LIGHT.blue;
     const darkness = mood.day * (1 - mood.dusk);
-    const inks = { lit: inkOf(light, darkness), plain: { ...inkOf(LIGHT.white, darkness), halo: 0 } };
+    const inks = {
+        lit: inkOf(light, darkness),
+        plain: { ...inkOf(LIGHT.white, darkness), halo: 0 },
+        restOpacity: lerp(0.055, 0.14, darkness)
+    };
     const pulse = reducedMotion.matches ? 1 : 0.55 + 0.45 * Math.sin(seconds * 4.5);
     clearCanvas(drumFace);
     drawStream(seconds, mood.dusk);
@@ -115,8 +119,9 @@ function stepDrums(now) {
     sky.time = now;
 
     const progress = reducedMotion.matches ? 1 : seg(now, sky.start, sky.start + DAY_CHANGE);
-    sky.day = lerp(sky.from, sky.to, dayCurve(progress));
-    const mood = { day: sky.day, dusk: Math.max(duskBell(progress), sky.glow) };
+    const mood = moodBetween(sky.from, sky.to, progress);
+    mood.dusk = Math.max(mood.dusk, sky.glow);
+    sky.day = mood.day;
     showMood(drumStage, mood);
     drumShell.style.scale = 1 + 0.014 * mood.dusk;
     drawDrums(now / 1000, mood);
@@ -165,8 +170,9 @@ drumSlots.forEach((slot, index) => {
     });
 
     slot.addEventListener('click', (event) => {
-        const distance = event.offsetY - 100;
-        const isOutsideLens = Math.abs(distance) > 28;
+        const box = slot.getBoundingClientRect();
+        const distance = (event.clientY - box.top) / box.height - 0.5;
+        const isOutsideLens = Math.abs(distance) > 0.14;
         if (isOutsideLens && !swipe.isDone) {
             rollOne(drums[index], Math.sign(distance));
         }
@@ -192,3 +198,9 @@ for (const [drum, start] of [[hourDrum, 9], [minuteDrum, 8], [halfDrum, 0]]) {
     turnDrum(drum, start);
 }
 requestAnimationFrame(stepDrums);
+
+// --- Self-check ----------------------------------------------------------
+
+console.assert(drumLabel(hourDrum, 12) === '12', 'the hours go round');
+console.assert(drumLabel(minuteDrum, -1) === '55', 'the minutes go round backwards too');
+console.assert(drumLabel(halfDrum, 2) === undefined, 'AM and PM do not');

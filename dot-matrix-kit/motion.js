@@ -41,21 +41,25 @@ function threeActs(progress, holdStart, holdEnd) {
 // --- Mood ----------------------------------------------------------------
 
 // Every surface has a night, a day and a dusk look, stacked and cross-faded in CSS.
-// day 0 is Obsidian and day 1 is Ceramic; dusk rises and falls on every way between them.
+// day 0 is Obsidian and day 1 is Ceramic.
 
-function duskBell(progress) {
-    return Math.sin(Math.PI * seg(progress, 0.05, 0.95)) ** 1.25;
-}
-
-function dayCurve(progress) {
-    return smoothstep(seg(progress, 0.28, 0.68));
+/** The mood on the way from one daylight to another: dusk swells up, the daylight changes behind it, dusk fades again. */
+function moodBetween(dayFrom, dayTo, progress) {
+    const day = lerp(dayFrom, dayTo, smoothstep(seg(progress, 0.4, 0.56)));
+    const dusk = Math.sin(Math.PI * seg(progress, 0.05, 0.95)) ** (1.25 - 0.15 * day);
+    return { day, dusk };
 }
 
 function showMood(stage, mood) {
     stage.style.setProperty('--day', mood.day);
     stage.style.setProperty('--dusk', mood.dusk);
-    stage.classList.toggle('is-day', mood.day >= 0.5);
-    stage.classList.toggle('is-dusk', mood.dusk >= 0.5);
+}
+
+/** Screen readers repeat a live region with every change, so change it only when there is something new to say. */
+function setText(element, text) {
+    if (element.textContent !== text) {
+        element.textContent = text;
+    }
 }
 
 for (const lens of document.querySelectorAll('.lens')) {
