@@ -5,8 +5,10 @@ uniform vec4 camera;
 uniform vec3 moon;
 uniform vec2 resolution;
 uniform float time;
-uniform float light;
-uniform float height;
+uniform vec3 moonlight;
+uniform sampler2D atmosphere;
+uniform sampler2D clouds;
+uniform vec3 rayleigh;
 out vec4 color;
 
 float hash(vec2 p) {
@@ -59,37 +61,54 @@ vec3 lunarSurface(vec2 q) {
     return mix(vec3(.65,.85,1.),vec3(1.,1.02,1.02),shade)*shade;
 }
 
+float henyey(float mu, float g) {
+    float g2 = g*g;
+    return (1.-g2)/(12.566*pow(1.+g2-2.*g*mu,1.5));
+}
+
+// Recover coloured Mie light from the single channel in atmosphere.glsl, then
+// weight each kind of scattering by its phase function.
+vec3 scattering(float mu) {
+    vec4 stored = texture(atmosphere,uv);
+    stored *= 16.*stored;
+    vec3 mie = stored.rgb*(stored.a/max(stored.r,.0001))*(rayleigh.r/rayleigh);
+    float air = .0597*(1.+mu*mu);
+    // A broad lobe lights the horizon. A narrow one draws the lunar halo.
+    float haze = .82*henyey(mu,.76)+.18*henyey(mu,.95);
+    return stored.rgb*air+mie*haze;
+}
+
+// Blend neighbouring pixels to hide the jitter of the low resolution march.
+vec4 cloudLayer() {
+    vec2 texel = 1./vec2(textureSize(clouds,0));
+    return .25*(texture(clouds,uv+texel*vec2(-.75,-.25))+
+                texture(clouds,uv+texel*vec2(.25,-.75))+
+                texture(clouds,uv+texel*vec2(.75,.25))+
+                texture(clouds,uv+texel*vec2(-.25,.75)));
+}
+
+// Linear radiance. Values above one survive until the tone map in scene.glsl.
 void main() {
     float y = uv.y;
-    float x = (uv.x-.5)*camera.x;
-    vec2 offset = vec2(x,y*camera.z)-moon.xy*camera.y;
+    vec2 plane = vec2((uv.x-.5)*camera.x,y*camera.z);
+    vec3 ray = normalize(vec3(plane/camera.y,1.));
+    vec2 offset = plane-moon.xy*camera.y;
     float r = length(offset)/moon.z;
-    float glow = exp(-abs(offset.x)*4.6);
-    float lunarLight = sqrt(light);
 
-    vec3 night = mix(vec3(.004,.013,.042),vec3(.002,.11,.164),pow(1.-y,1.8));
-    night += vec3(.0,.197,.187)*exp(-y*5.)*(.94+.12*glow);
-    night += lunarLight*vec3(.13,.18,.185)*exp(-y*5.)*glow;
+    vec3 night = scattering(dot(ray,normalize(vec3(moon.xy,1.))));
+    // Airglow keeps the horizon teal when the moon is dim.
+    night += mix(vec3(.003,.010,.030),vec3(.001,.055,.080),pow(1.-y,1.8));
+    night += vec3(.0,.150,.145)*exp(-y*5.);
+
+    float edge = .78*camera.z/(resolution.y*moon.z);
+    float disc = 1.-smoothstep(1.-edge,1.+edge,r);
     vec2 pixel = uv*resolution;
     float dust = stars(pixel,15.,76.)*.72 + stars(pixel,31.,36.) + stars(pixel,9.,42.)*.24;
-    night += vec3(.78,.94,1.)*dust*smoothstep(.04,.5,y);
-    night += lunarLight*vec3(.44,.74,1.)*(.26*exp(-r*.31)+.38*exp(-abs(r-1.)*2.9));
-    if (r < 1.2) {
-        float edge = .78*camera.z/(resolution.y*moon.z);
-        float disc = 1.-smoothstep(1.-edge,1.+edge,r);
-        vec3 face = lunarSurface(offset/moon.z)*(.17+.97*pow(light,.31));
-        night = mix(night, face, disc);
+    night += vec3(.78,.94,1.)*dust*smoothstep(.04,.5,y)*(1.-disc);
+    if (disc > 0.) {
+        night += disc*lunarSurface(offset/moon.z)*(.12+.60*moonlight);
     }
 
-    // Two wind speeds and a compressed vertical scale near the horizon
-    // make the distant cloud banks move more slowly than the high wisps.
-    vec2 p = vec2(x*3.25, y*2.4-1.75)/(y+.50);
-    float bank = turbulence(p-vec2(.038*time,1.45));
-    float wisps = turbulence(p*vec2(2.3,4.1)+vec2(9.-.083*time,bank*1.7));
-    float cloud = smoothstep(.39,.75,bank*.74+wisps*.26+.076*(height-1.));
-    cloud *= (.92-.70*smoothstep(.27,.97,y))*smoothstep(.0,.13,y);
-    vec3 lining = vec3(.04,.102,.15)+vec3(.04,.124,.129)*exp(-y*3.);
-    lining += lunarLight*vec3(.47,.72,.82)*exp(-r*.31)*(.6+wisps);
-    night = mix(night,lining,cloud*(.77+.11*height));
-    color = vec4(night*(1.-.31*pow(abs(uv.x-.5)*2.,2.)),1.);
+    vec4 cloud = cloudLayer();
+    color = vec4(night*cloud.a+cloud.rgb,1.);
 }

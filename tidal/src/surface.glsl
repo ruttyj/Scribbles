@@ -7,7 +7,7 @@ uniform sampler2D sky;
 uniform vec4 camera;
 uniform vec3 moon;
 uniform float time;
-uniform float light;
+uniform vec3 moonlight;
 uniform float mesh;
 uniform float height;
 out vec4 color;
@@ -22,6 +22,18 @@ float filament(float band) {
     float width = max(.015, fwidth(band));
     float line = abs(fract(band)-.5);
     return (1.-smoothstep(.0, width, line))*(1.-smoothstep(.13, .72, width));
+}
+
+// Moonlight that enters the back of a wave and leaves toward the viewer.
+// Water absorbs red first, so thin crests glow and thick ones fade to teal.
+vec3 transmission(vec3 eye, vec3 toMoon, vec3 n, float crest) {
+    float aboveSea = position.y+camera.w;
+    float reach = .55*height;
+    float thickness = max(.04,reach-aboveSea)*1.6/(.35+length(slope.xy));
+    vec3 absorbed = exp(-vec3(3.2,.62,.74)*thickness);
+    float through = pow(max(0.,dot(eye,-normalize(toMoon+.35*n))),5.);
+    float facesViewer = smoothstep(-.10,.55,slope.y);
+    return moonlight*absorbed*through*facesViewer*smoothstep(-.05,.65,crest);
 }
 
 void main() {
@@ -73,18 +85,20 @@ void main() {
     glitter *= (.055+1.42*path)*(1.-smoothstep(.06+source.y,.52+source.y,eye.y));
     glitter *= clamp(height,.46,1.5);
     glitter *= .65 + .85*foam + .2*rim;
-    sea += vec3(.95,1.,1.) * light * glitter;
-    sea += vec3(.35,.67,.79)*light*path*(rim*.28+.08)*exp(-eye.y*4.);
+    sea += moonlight * glitter;
+    sea += vec3(.35,.67,.79)*moonlight*path*(rim*.28+.08)*exp(-eye.y*4.);
+
+    sea += vec3(.38,1.2,1.12)*(1.-fresnel)*transmission(eye,source,n,crest);
 
     float contour = position.y*.76 - z*.34 + .036*a.y;
     float threads = filament(19.*contour+.24*b.x) + .7*filament(32.*contour-.33*slope.x);
     threads *= smoothstep(-.35,.48,a.y + b.x*.42);
-    float silver = path*(1.-smoothstep(.05+source.y,.43+source.y,eye.y))*light;
+    vec3 silver = path*(1.-smoothstep(.05+source.y,.43+source.y,eye.y))*moonlight;
     sea += threads*(mesh*vec3(.04,.35,.35)*(.08+.74*foam+rim)
                    + vec3(.92,.95,1.)*silver*(.21+rim+.56*exp(-19.*e)));
     sea += vec3(.7,.8,.81)*silver*(.07+.17*foam+.13*rim);
 
     vec3 haze = texture(sky,vec2(.5+camera.y*position.x/(camera.x*z),.012)).rgb;
     sea = mix(sea,haze,.92*mist);
-    color = vec4(.68*sea,1.);
+    color = vec4(sea,1.);
 }

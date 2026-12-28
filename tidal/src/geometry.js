@@ -120,3 +120,71 @@ export function rippleMap(size) {
   }
   return Uint8Array.from(pixels, (n) => Math.min(255, Math.max(0, 128 + n * 0.82)))
 }
+
+// --- Cloud noise -------------------------------------------------------------
+
+// Read a random lattice as smooth noise, wrapping at the edges of the tile.
+function valueNoise(lattice, cells, x, y, z) {
+  const x0 = Math.floor(x)
+  const y0 = Math.floor(y)
+  const z0 = Math.floor(z)
+  let total = 0
+  for (let corner = 0; corner < 8; corner++) {
+    const cx = x0 + (corner & 1)
+    const cy = y0 + ((corner >> 1) & 1)
+    const cz = z0 + (corner >> 2)
+    const wx = 1 - Math.abs(x - cx)
+    const wy = 1 - Math.abs(y - cy)
+    const wz = 1 - Math.abs(z - cz)
+    const weight = (wx * wy * wz) ** 2 * (3 - 2 * wx) * (3 - 2 * wy) * (3 - 2 * wz)
+    total += weight * lattice[((cz % cells) * cells + (cy % cells)) * cells + (cx % cells)]
+  }
+  return total
+}
+
+// Distance to the nearest feature point, inverted to give rounded billows.
+function cellNoise(points, cells, x, y, z) {
+  let nearest = 1
+  for (let cz = Math.floor(z) - 1; cz <= Math.floor(z) + 1; cz++) {
+    for (let cy = Math.floor(y) - 1; cy <= Math.floor(y) + 1; cy++) {
+      for (let cx = Math.floor(x) - 1; cx <= Math.floor(x) + 1; cx++) {
+        const row = ((cz + cells) % cells) * cells + ((cy + cells) % cells)
+        const at = (row * cells + ((cx + cells) % cells)) * 3
+        const dx = cx + points[at] - x
+        const dy = cy + points[at + 1] - y
+        const dz = cz + points[at + 2] - z
+        nearest = Math.min(nearest, dx * dx + dy * dy + dz * dz)
+      }
+    }
+  }
+  return 1 - Math.sqrt(nearest)
+}
+
+// A tiling volume with fractal noise in red and cellular billows in green.
+export function cloudNoise(size) {
+  const random = randomSequence(9157)
+  const octaves = [4, 8, 16].map((cells, i) => ({
+    cells,
+    weight: 4 / 7 / 2 ** i,
+    lattice: Float32Array.from({ length: cells ** 3 }, random),
+    points: Float32Array.from({ length: cells ** 3 * 3 }, random),
+  }))
+  const voxels = new Uint8Array(size ** 3 * 2)
+  let at = 0
+  for (let z = 0; z < size; z++) {
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        let smooth = 0
+        let billow = 0
+        for (const { cells, weight, lattice, points } of octaves) {
+          const scale = cells / size
+          smooth += weight * valueNoise(lattice, cells, x * scale, y * scale, z * scale)
+          billow += weight * cellNoise(points, cells, x * scale, y * scale, z * scale)
+        }
+        voxels[at++] = smooth * 255
+        voxels[at++] = billow * 255
+      }
+    }
+  }
+  return voxels
+}

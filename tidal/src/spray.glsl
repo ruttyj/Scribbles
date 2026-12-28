@@ -1,7 +1,7 @@
 uniform float time;
 uniform float pixelScale;
 uniform vec3 moon;
-uniform float light;
+uniform vec3 moonlight;
 out vec3 radiance;
 
 float random(float seed) {
@@ -38,5 +38,5 @@ void main() {
     gl_PointSize = clamp(pixelScale*(.009+.013*random(id+19.))/position.z,1.,5.);
     float axis = position.x/position.z-moon.x;
     float fade = crest*sin(3.14159*progress)*smoothstep(.27,1.68,height);
-    radiance = fade * (vec3(.20,.56,.61)+vec3(.64,.72,.72)*light*exp(-22.*axis*axis));
+    radiance = fade * (vec3(.29,.82,.89)+vec3(.93,1.05,1.05)*moonlight*exp(-22.*axis*axis));
 }

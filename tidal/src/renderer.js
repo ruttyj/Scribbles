@@ -1,4 +1,4 @@
-import { geometry, rippleMap, createWaves } from './geometry.js'
+import { geometry, rippleMap, cloudNoise, createWaves } from './geometry.js'
 import waves from './waves.glsl'
 import mesh from './mesh.glsl'
 import spray from './spray.glsl'
@@ -9,6 +9,30 @@ import screen from './screen.glsl'
 import blur from './blur.glsl'
 import scene from './scene.glsl'
 import sky from './sky.glsl'
+import atmosphere from './atmosphere.glsl'
+import clouds from './clouds.glsl'
+import backdrop from './backdrop.glsl'
+
+// Scattering per kilometre at sea level. The air is thinner than on Earth and
+// the moon bluer, so the night stays cool until the moon nears the horizon.
+const RAYLEIGH = [0.0021, 0.0062, 0.0142]
+const MIE = 0.0017
+const MOON_TINT = [0.92, 1.26, 1.95]
+const AIR_WIDTH = 96
+const AIR_HEIGHT = 64
+const SKY_GAIN = 1.5
+// Indexed by mesh spacing, so slow devices also march fewer steps.
+const CLOUD_STEPS = [0, 36, 24, 16]
+
+// Moonlight left after crossing the air. Matches airMass and SCALE_HEIGHT in
+// atmosphere.glsl for a viewer at sea level.
+function moonlightAt(moon, light) {
+  const rise = moon[1] / Math.hypot(moon[0], moon[1], 1)
+  const airMass = 1 / (rise + 0.025 * Math.exp(-11 * rise))
+  return MOON_TINT.map(
+    (tint, i) => light * tint * Math.exp(-airMass * (8 * RAYLEIGH[i] + 1.2 * MIE)),
+  )
+}
 
 function program(gl, vertex, fragment) {
   const result = gl.createProgram()
@@ -65,7 +89,7 @@ function grid(gl, span, solid, spacing) {
   }
 }
 
-function target(gl) {
+function target(gl, format, type) {
   const frame = gl.createFramebuffer()
   const texture = gl.createTexture()
   gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
@@ -79,7 +103,7 @@ function target(gl) {
     texture,
     resize(width, height) {
       gl.bindTexture(gl.TEXTURE_2D, texture)
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+      gl.texImage2D(gl.TEXTURE_2D, 0, format, width, height, 0, gl.RGBA, type, null)
     },
     dispose() {
       gl.deleteFramebuffer(frame)
@@ -94,18 +118,32 @@ export function createRenderer(gl) {
   const mist = program(gl, waves + spray, droplet)
   const soften = program(gl, screen, blur)
   const finish = program(gl, screen, scene)
-  const atmosphere = program(gl, screen, sky)
+  const air = program(gl, screen, atmosphere)
+  const cover = program(gl, screen, clouds)
+  const heavens = program(gl, screen, sky)
+  const behind = program(gl, screen, backdrop)
+  // Half floats hold linear radiance above one. Without them, 8-bit targets
+  // still draw every effect but clip the brightest highlights.
+  const hdr =
+    gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')
+  const format = hdr ? gl.RGBA16F : gl.RGBA8
+  const type = hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE
   const waveData = createWaves()
   const normals = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, normals)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, 128, 128, 0, gl.RG, gl.UNSIGNED_BYTE, rippleMap(128))
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   gl.generateMipmap(gl.TEXTURE_2D)
+  const cloudVolume = gl.createTexture()
+  gl.bindTexture(gl.TEXTURE_3D, cloudVolume)
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, 64, 64, 64, 0, gl.RG, gl.UNSIGNED_BYTE, cloudNoise(64))
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 
   // Multisampling is important for the fine, translucent filaments. Only
   // the two geometry passes need it. The glow is blurred at quarter scale.
   const ocean = gl.createFramebuffer()
-  const samples = Math.min(4, gl.getParameter(gl.MAX_SAMPLES))
+  const sampleCounts = gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES)
+  const samples = sampleCounts.find((count) => count <= 4) ?? 0
   gl.bindFramebuffer(gl.FRAMEBUFFER, ocean)
   const rgba = gl.createRenderbuffer()
   const depth = gl.createRenderbuffer()
@@ -113,11 +151,14 @@ export function createRenderer(gl) {
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rgba)
   gl.bindRenderbuffer(gl.RENDERBUFFER, depth)
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth)
-  const image = target(gl)
-  const skyline = target(gl)
-  const halfBlur = target(gl)
-  const blurImage = target(gl)
-  let sea, net, width, height, skyHeight, smallW, smallH, camera, span, spacing
+  const image = target(gl, format, type)
+  const airLight = target(gl, format, type)
+  const cloudBank = target(gl, format, type)
+  const skyline = target(gl, format, type)
+  const halfBlur = target(gl, format, type)
+  const blurImage = target(gl, format, type)
+  airLight.resize(AIR_WIDTH, AIR_HEIGHT)
+  let sea, net, width, height, skyHeight, cloudW, cloudH, smallW, smallH, camera, span, spacing
 
   function resize(w, h, step) {
     width = w
@@ -131,6 +172,9 @@ export function createRenderer(gl) {
     camera = [aspect, focal, 0.295 + 0.047 * wide, 4.1]
     skyHeight = Math.ceil(h * camera[2])
     skyline.resize(w, skyHeight)
+    cloudW = Math.ceil(w / 3)
+    cloudH = Math.ceil(skyHeight / 3)
+    cloudBank.resize(cloudW, cloudH)
     const required = Math.ceil((aspect / (2 * focal) + 0.22) * 8) / 8
     if (span !== required || spacing !== step) {
       span = required
@@ -140,12 +184,12 @@ export function createRenderer(gl) {
       sea = grid(gl, span, true, spacing)
       net = grid(gl, span, false, spacing)
     }
-    for (const [buffer, format] of [
-      [rgba, gl.RGBA8],
+    for (const [buffer, storage] of [
+      [rgba, format],
       [depth, gl.DEPTH_COMPONENT24],
     ]) {
       gl.bindRenderbuffer(gl.RENDERBUFFER, buffer)
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h)
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, storage, w, h)
     }
     image.resize(w, h)
     halfBlur.resize(smallW, smallH)
@@ -155,6 +199,7 @@ export function createRenderer(gl) {
 
   function render(time, settings, splashes, moon) {
     const data = waveData(time)
+    const moonlight = moonlightAt(moon, settings.light)
     function wavePass(pass) {
       gl.useProgram(pass.id)
       gl.uniform4fv(pass.waves, data)
@@ -162,18 +207,40 @@ export function createRenderer(gl) {
       gl.uniform4fv(pass.camera, camera)
       gl.uniform3fv(pass.moon, moon)
       gl.uniform1f(pass.height, settings.height)
-      gl.uniform1f(pass.light, settings.light)
+      gl.uniform3fv(pass.moonlight, moonlight)
     }
+    function skyPass(pass, frame, w, h) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, frame)
+      gl.viewport(0, 0, w, h)
+      gl.useProgram(pass.id)
+      gl.uniform4fv(pass.camera, camera)
+      gl.uniform3fv(pass.moon, moon)
+    }
+    gl.activeTexture(gl.TEXTURE0)
+    skyPass(air, airLight.frame, AIR_WIDTH, AIR_HEIGHT)
+    gl.uniform3fv(air.source, MOON_TINT.map((tint) => tint * settings.light * SKY_GAIN))
+    gl.uniform3fv(air.rayleigh, RAYLEIGH)
+    gl.uniform1f(air.mie, MIE)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+
+    skyPass(cover, cloudBank.frame, cloudW, cloudH)
+    gl.bindTexture(gl.TEXTURE_3D, cloudVolume)
+    gl.uniform3fv(cover.moonlight, moonlight)
+    gl.uniform1f(cover.time, time)
+    gl.uniform1f(cover.height, settings.height)
+    gl.uniform1i(cover.steps, CLOUD_STEPS[spacing])
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+
     // The visible sky doubles as a reflection map for the water.
-    gl.bindFramebuffer(gl.FRAMEBUFFER, skyline.frame)
-    gl.viewport(0, 0, width, skyHeight)
-    gl.useProgram(atmosphere.id)
-    gl.uniform4fv(atmosphere.camera, camera)
-    gl.uniform3fv(atmosphere.moon, moon)
-    gl.uniform1f(atmosphere.time, time)
-    gl.uniform1f(atmosphere.light, settings.light)
-    gl.uniform1f(atmosphere.height, settings.height)
-    gl.uniform2f(atmosphere.resolution, width, skyHeight)
+    skyPass(heavens, skyline.frame, width, skyHeight)
+    gl.bindTexture(gl.TEXTURE_2D, airLight.texture)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, cloudBank.texture)
+    gl.uniform1i(heavens.clouds, 1)
+    gl.uniform3fv(heavens.rayleigh, RAYLEIGH)
+    gl.uniform3fv(heavens.moonlight, moonlight)
+    gl.uniform1f(heavens.time, time)
+    gl.uniform2f(heavens.resolution, width, skyHeight)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.activeTexture(gl.TEXTURE2)
     gl.bindTexture(gl.TEXTURE_2D, skyline.texture)
@@ -211,6 +278,16 @@ export function createRenderer(gl) {
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, image.frame)
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST)
 
+    // Fill in the sky wherever the water left the image uncovered.
+    gl.bindFramebuffer(gl.FRAMEBUFFER, image.frame)
+    gl.useProgram(behind.id)
+    gl.uniform1i(behind.sky, 2)
+    gl.uniform1f(behind.horizon, camera[2])
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.disable(gl.BLEND)
+
     gl.useProgram(soften.id)
     gl.viewport(0, 0, smallW, smallH)
     gl.bindFramebuffer(gl.FRAMEBUFFER, halfBlur.frame)
@@ -229,8 +306,6 @@ export function createRenderer(gl) {
     gl.activeTexture(gl.TEXTURE1)
     gl.bindTexture(gl.TEXTURE_2D, blurImage.texture)
     gl.uniform1i(finish.bloom, 1)
-    gl.uniform1i(finish.sky, 2)
-    gl.uniform1f(finish.horizon, camera[2])
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
@@ -238,11 +313,16 @@ export function createRenderer(gl) {
     sea?.dispose()
     net?.dispose()
     gl.deleteTexture(normals)
+    gl.deleteTexture(cloudVolume)
     gl.deleteFramebuffer(ocean)
     gl.deleteRenderbuffer(depth)
     gl.deleteRenderbuffer(rgba)
-    for (const pass of [water, lines, mist, soften, finish, atmosphere]) gl.deleteProgram(pass.id)
-    for (const layer of [image, skyline, halfBlur, blurImage]) layer.dispose()
+    for (const pass of [water, lines, mist, soften, finish, air, cover, heavens, behind]) {
+      gl.deleteProgram(pass.id)
+    }
+    for (const layer of [image, airLight, cloudBank, skyline, halfBlur, blurImage]) {
+      layer.dispose()
+    }
   }
   return { render, resize, dispose }
 }
