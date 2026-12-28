@@ -1,0 +1,901 @@
+@font-face {
+    font-family: Inter;
+    font-weight: 100 900;
+    src: url(inter-latin.woff2) format('woff2');
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0 24px 24px;
+    background: #090a0c;
+    color: #fff;
+    font: 13px/1.2 Inter, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+    margin: 44px 0 40px;
+    font-size: 48px;
+    font-weight: 500;
+    letter-spacing: -.035em;
+    text-align: center;
+}
+
+main {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr));
+    gap: 18px 19px;
+    max-width: 1720px;
+    margin: auto;
+}
+
+button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+    outline: 2px solid #9fb6ff;
+    outline-offset: -3px;
+}
+
+canvas {
+    pointer-events: none;
+}
+
+/* --- Moods ------------------------------------------------------------- */
+
+/* A skin's own background is its night look. Its day and dusk looks lie on top, faded in by the mood. */
+.skin {
+    position: relative;
+    isolation: isolate;
+}
+
+.skin::before,
+.skin::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+}
+
+.skin::before {
+    opacity: var(--day);
+}
+
+.skin::after {
+    opacity: var(--dusk);
+}
+
+/* Text warms up with dusk. It turns to its day colour while its surroundings pass through grey, and grows a little bolder. */
+.ink {
+    color: color-mix(in srgb, color-mix(in srgb, var(--night-ink), var(--dusk-ink) calc(100% * var(--dusk))), var(--day-ink) calc(100% * var(--darkness)));
+    -webkit-text-stroke: calc(.3px * var(--darkness));
+}
+
+/* --- Stage ------------------------------------------------------------- */
+
+.stage {
+    --day: 0;
+    --dusk: 0;
+    --daylight: calc(var(--day) * (1 - var(--dusk)));
+    --darkness: clamp(0, (var(--daylight) - .33) / .31, 1);
+    --night-ink: #fff;
+    --dusk-ink: #fff0dc;
+    --day-ink: #0e0f13;
+    display: grid;
+    place-items: center;
+    aspect-ratio: 331 / 247;
+    overflow: hidden;
+    border-radius: 27px;
+    background: radial-gradient(115% 125% at 50% 40%, #101216, #030405);
+    user-select: none;
+    will-change: transform; /* smooths text in shades of grey instead of coloured fringes */
+}
+
+.stage::before {
+    background: radial-gradient(115% 125% at 50% 40%, #f1f5fd, #ced2e1);
+}
+
+.stage::after {
+    background: radial-gradient(115% 125% at 50% 40%, #463a58, #04030a);
+}
+
+/* --- Shell and well ---------------------------------------------------- */
+
+.shell {
+    background: linear-gradient(#25272c, #1e1f24 18%, #18181c 35%, #161619 50%, #151418 82%, #131215);
+    box-shadow: inset 0 1.4px .5px rgb(255 255 255 / .15), inset 0 0 0 1px rgb(255 255 255 / .045),
+        inset 0 -5.5px 7px 2.5px rgb(0 0 0 / .42), 0 39px 41px -14px rgb(0 0 0 / .67), 0 5px 11px rgb(0 0 0 / .42);
+}
+
+.shell::before {
+    background: linear-gradient(#fff 50%, #f0f1fa 88%, #eceef6);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .6), inset 0 -6px 7px 2px rgb(40 50 60 / .09),
+        0 36px 40px 20px rgb(0 0 0 / .16), 0 10px 25px rgb(0 0 0 / .44);
+}
+
+.shell::after {
+    background: linear-gradient(#504964, #494259 16%, #403a4e 33%, #383245 50%, #2f293a 80%, #2a2433);
+    box-shadow: inset 0 1.7px 1.4px rgb(255 240 255 / .35), inset 0 0 0 1px rgb(255 240 255 / .08),
+        inset 0 -5px 5px 2px rgb(0 0 0 / .22);
+}
+
+.well {
+    overflow: hidden;
+    background: linear-gradient(#000, #040406 25%, #0a0a0d 60%, #0d0d0f);
+    box-shadow: inset 0 -1.5px 1px rgb(255 255 255 / .05);
+}
+
+.well::before {
+    background: linear-gradient(#dbdee9, #dde1eb 20%, #f2f4fb 88%, #f7f9ff);
+    box-shadow: inset 0 -1.5px 1px #fff, inset 0 1px 1px rgb(0 0 0 / .12), inset 0 8px 12px 1px rgb(0 0 0 / .26);
+}
+
+.well::after {
+    background: linear-gradient(#16121c, #17141d 30%, #211c2d 80%, #262033);
+    box-shadow: inset 0 -1.5px 1px rgb(255 255 255 / .06), inset 0 8px 12px 1px rgb(0 0 0 / .4);
+}
+
+/* --- Lens -------------------------------------------------------------- */
+
+/* The lit key. Its faces are stacked like every skin; motion.js adds one glow per mood around it. */
+.lens {
+    --rim: #ecf9ff;
+    --inside: #92a6ff;
+    --near: #afbaff;
+    --far: #6b89ff;
+    position: absolute;
+    background: radial-gradient(100% 191% at -7% -80%, rgb(255 255 255 / .41), transparent), linear-gradient(#393c49, #08080a);
+    box-shadow: inset 0 0 .3px .6px rgb(255 255 255 / .36), inset 1.6px -2px .3px var(--rim),
+        inset 2.9px -18px 11px -10px rgb(from var(--inside) r g b / .66);
+}
+
+.lens::before {
+    background: linear-gradient(100deg, #fff 55%, #edeff5);
+    box-shadow: inset -1.7px 2px .6px #ffffdf, inset -2.1px 7.9px 7.8px -2.3px rgb(255 182 75 / .83);
+}
+
+.lens::after {
+    background: radial-gradient(167% 197% at -22% -49%, rgb(255 255 255 / .71), transparent), linear-gradient(#331540, #262545);
+    box-shadow: inset -1.4px 2px .6px #f7cccd, inset 1.5px -2px .2px #f1d1ff,
+        inset -4px 10.3px 14.7px -7.3px rgb(250 138 83 / .55), inset 0 -12.7px 9.4px -5.4px rgb(186 129 255 / .57);
+}
+
+.lens i {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+}
+
+.lens .night {
+    opacity: calc((1 - var(--day)) * (1 - var(--dusk)));
+    box-shadow: 0 2.2px 8.3px -1.9px var(--near), 0 11.6px 27.4px -3.1px rgb(from var(--far) r g b / .62);
+}
+
+.lens .day {
+    opacity: var(--daylight);
+    box-shadow: 0 -5.3px 17px -2.7px #ff9b14, 0 9.7px 18.4px -8px rgb(46 52 77 / .63);
+}
+
+.lens .dusk {
+    opacity: var(--dusk);
+    box-shadow: 0 -9.7px 28.7px -3.9px rgb(227 109 130 / .7), 0 9.5px 17.9px -5.1px rgb(144 90 249 / .74);
+}
+
+/* --- Tab bar ----------------------------------------------------------- */
+
+#tab-bar .shell {
+    width: 484px;
+    padding: 12px;
+    border-radius: 44px;
+}
+
+#tab-bar .well {
+    display: flex;
+    height: 64px;
+    padding: 0 6px;
+    border-radius: 32px;
+}
+
+#tab-bar canvas {
+    position: absolute;
+    inset: 0;
+}
+
+#tab-bar .lens {
+    top: 6px;
+    left: 6.8px;
+    width: 88px;
+    height: 52px;
+    border-radius: 26px;
+}
+
+#tab-bar button {
+    --night-ink: #7c7c86;
+    position: relative;
+    flex: 1;
+    padding-top: 36px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .04em;
+}
+
+#tab-bar button[aria-current],
+#tab-bar.is-dusk button {
+    --night-ink: #fff;
+}
+
+#tab-bar.is-dusk button {
+    --night-ink: #fbe9e4;
+}
+
+/* --- Split pill -------------------------------------------------------- */
+
+#split-pill .shell {
+    padding: 11px;
+    border-radius: 39px;
+}
+
+#split-pill .well {
+    height: 56px;
+    border-radius: 28px;
+}
+
+#split-pill .layer {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+#split-pill .lens {
+    inset: 4px;
+    border-radius: 24px;
+}
+
+#split-pill .bridge .lens {
+    inset: 4px 16px;
+}
+
+#split-pill .well > .lens {
+    right: auto;
+    width: 120.7px;
+}
+
+#split-pill .pool {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(80px 40px at 50% 92%, color-mix(in srgb, #8c96ff, #c07cff calc(100% * var(--dusk))), transparent);
+    filter: opacity(.24);
+}
+
+#split-pill button,
+#split-pill .status {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: -.005em;
+    white-space: nowrap;
+}
+
+#split-pill button {
+    position: relative;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: center;
+    height: 48px;
+    border-radius: 24px;
+}
+
+#split-pill .status {
+    gap: 10px;
+}
+
+#split-pill canvas {
+    position: relative;
+    flex-shrink: 0;
+}
+
+#split-pill .icon {
+    margin: -8px;
+}
+
+#split-pill .status span {
+    position: relative;
+}
+
+#split-pill .trigger button {
+    width: 160px;
+}
+
+#split-pill .options {
+    right: auto;
+    left: 50%;
+    gap: 4px;
+    width: 430px;
+    margin-left: -215px;
+    padding: 4px;
+}
+
+#split-pill .options button {
+    flex: 1;
+    gap: 9px;
+}
+
+#split-pill .options .icon {
+    margin: -10px;
+}
+
+#split-pill .options button:not(:first-child) {
+    --night-ink: #a2a2ad;
+}
+
+#split-pill .options .back {
+    flex: 0 0 48px;
+    background: rgb(255 255 255 / .03);
+}
+
+#split-pill.is-dusk .status span {
+    --night-ink: #ffe9cd;
+}
+
+/* --- Command palette --------------------------------------------------- */
+
+#command-palette .shell {
+    padding: 12px;
+    border-radius: 28px;
+}
+
+#command-palette .well {
+    width: 430px;
+    height: 255px;
+    padding: 9px 10px;
+    border-radius: 16px;
+}
+
+#command-palette header {
+    display: flex;
+    align-items: center;
+    height: 42px;
+    padding-right: 4px;
+}
+
+#command-palette header > .ink {
+    --night-ink: #4b4b55;
+    --day-ink: #878b98;
+    margin-left: 15px;
+    font-size: 14px;
+}
+
+#command-palette output.ink {
+    --night-ink: #d6dcf5;
+    --day-ink: #a8620c;
+    flex: 1;
+    margin-right: 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+    text-align: right;
+}
+
+#command-palette .key {
+    position: relative;
+    width: 42px;
+    height: 42px;
+}
+
+#command-palette .lens {
+    inset: 0;
+    border-radius: 12px;
+}
+
+#command-palette .key canvas {
+    position: relative;
+}
+
+#command-palette kbd {
+    display: flex;
+    gap: 1px;
+    align-items: center;
+    padding: 0 8px;
+    border-radius: 6.5px;
+    background: rgb(255 255 255 / .025);
+    box-shadow: inset 0 1px rgb(255 255 255 / .03);
+    color: #63636c;
+    font: 500 10.4px/19px Inter, sans-serif;
+}
+
+#command-palette kbd svg {
+    width: 9px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.05;
+}
+
+#command-palette header kbd {
+    border-radius: 8px;
+    color: #c9c9ce;
+    font-size: 10.8px;
+    line-height: 23px;
+}
+
+#command-palette kbd::before {
+    background: linear-gradient(#d6dae4, #e4e7ee);
+    box-shadow: 0 1.4px .8px rgb(60 64 78 / .5);
+}
+
+#command-palette header kbd::before {
+    background: #fff;
+}
+
+#command-palette kbd::after {
+    background: rgb(255 255 255 / .02);
+}
+
+#command-palette .scan {
+    position: absolute;
+    top: 50px;
+    left: 0;
+}
+
+#command-palette header::after {
+    content: '';
+    position: absolute;
+    top: 60px;
+    left: 52px;
+    width: 358px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgb(140 140 155 / .22) 20%, rgb(140 140 155 / .22) 80%, transparent);
+}
+
+#command-palette .rows {
+    position: relative;
+    margin-top: 18px;
+}
+
+#command-palette .rows .lens {
+    bottom: auto;
+    height: 44px;
+}
+
+#command-palette button {
+    position: relative;
+    display: flex;
+    gap: 11px;
+    align-items: center;
+    width: 100%;
+    height: 44px;
+    padding: 0 13px 0 12px;
+    border-radius: 12px;
+    text-align: left;
+}
+
+/* The bullet in front of a row. */
+#command-palette button::before {
+    content: '';
+    width: 3.5px;
+    height: 3.5px;
+    margin: 0 -.4px 0 1px;
+    border-radius: 50%;
+    background: #232328;
+}
+
+#command-palette button .ink {
+    --night-ink: #c8c8d2;
+    --day-ink: #2b2f37;
+    flex: 1;
+    font-size: 13.4px;
+    font-weight: 550;
+    letter-spacing: -.017em;
+}
+
+#command-palette button .hint {
+    --night-ink: #4c4c54;
+    --day-ink: #8e929d;
+    flex: none;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: .025em;
+}
+
+#command-palette .is-active::before {
+    width: 5.5px;
+    height: 5.5px;
+    margin: 0 -1.4px 0 0;
+    background: #fff;
+}
+
+#command-palette .is-active .ink {
+    --night-ink: #fff;
+    --day-ink: #0b0c0f;
+}
+
+#command-palette .is-active .hint {
+    --night-ink: #77777f;
+    --day-ink: #6d7280;
+}
+
+#command-palette .is-active kbd {
+    background: rgb(150 165 255 / .16);
+    color: #fff;
+}
+
+#command-palette .is-active kbd::before {
+    background: #f6e7d0;
+}
+
+#command-palette.is-dusk .is-active .ink,
+#command-palette.is-dusk output.ink {
+    --night-ink: #ffe9c8;
+}
+
+#command-palette.is-dusk .is-active .hint {
+    --night-ink: #b3a5b9;
+}
+
+#command-palette.is-dusk .is-active::before {
+    background: #ffd9a0;
+}
+
+#command-palette.is-dusk .is-active kbd {
+    color: #ffe3b8;
+}
+
+#command-palette.is-dusk .is-active kbd::after {
+    background: rgb(190 130 90 / .38);
+}
+
+#command-palette.is-day kbd {
+    color: #7d818c;
+}
+
+#command-palette.is-day header kbd {
+    color: #34373f;
+}
+
+#command-palette.is-day .is-active kbd {
+    color: #a8620c;
+}
+
+#command-palette.is-day button::before {
+    background: #b6bac4;
+}
+
+#command-palette.is-day .is-active::before {
+    background: #cb7312;
+}
+
+/* --- Radial dial ------------------------------------------------------- */
+
+#radial-dial .shell {
+    grid-area: 1 / 1;
+    padding: 12px;
+    border-radius: 50%;
+}
+
+#radial-dial .well {
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+}
+
+#radial-dial .hub {
+    padding: 9px;
+}
+
+#radial-dial .hub .well {
+    width: 70px;
+    height: 70px;
+}
+
+#radial-dial .lens {
+    inset: 5px;
+    border-radius: 50%;
+}
+
+#radial-dial canvas {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+}
+
+#radial-dial button {
+    --night-ink: #4d4d54;
+    position: absolute;
+    top: 86px;
+    left: calc(50% - 38px);
+    width: 76px;
+    height: 68px;
+    padding-top: 40px;
+    border-radius: 16px;
+    font-size: 9.5px;
+    font-weight: 650;
+    letter-spacing: .078em;
+    line-height: 12px;
+    text-indent: .078em;
+    text-transform: uppercase;
+    opacity: var(--labels);
+}
+
+#radial-dial button:nth-of-type(1) {
+    top: 14px;
+}
+
+#radial-dial button:nth-of-type(2) {
+    translate: 78px;
+}
+
+#radial-dial button:nth-of-type(3) {
+    top: 155px;
+}
+
+#radial-dial button:nth-of-type(4) {
+    translate: -78.5px;
+}
+
+#radial-dial .is-armed {
+    --night-ink: #fff;
+}
+
+#radial-dial output {
+    position: relative;
+    grid-area: 1 / 1;
+    padding: 0 14px;
+    border-radius: 13px;
+    background: linear-gradient(#22232a, #131418);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / .07), inset 0 1px rgb(255 255 255 / .05), 0 5px 9px rgb(0 0 0 / .3);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 26.4px;
+    translate: 0 -120px;
+}
+
+#radial-dial output:empty {
+    display: none;
+}
+
+#radial-dial.is-day output {
+    background: linear-gradient(#fff 55%, #f6f5fa);
+    box-shadow: inset 0 0 0 1px #ead9c4, 0 7px 14px rgb(50 60 80 / .16);
+    color: #17181d;
+}
+
+/* --- Drum picker ------------------------------------------------------- */
+
+#drum-picker .shell {
+    padding: 12px;
+    border-radius: 38px;
+}
+
+#drum-picker .well {
+    display: flex;
+    width: 332px;
+    height: 200px;
+    border-radius: 26px;
+    background: linear-gradient(#000 20%, #08080a 36%, #08080a 85%, #020204);
+    cursor: ns-resize;
+    touch-action: none;
+}
+
+#drum-picker .well::before {
+    background: linear-gradient(#d6dae5, #d1d7e1 30%, #dde1e9 80%, #d7dce7);
+    box-shadow: inset 0 -1.5px 1px #fff, inset 0 1px 1px rgb(0 0 0 / .12), inset 0 7px 12px rgb(0 0 0 / .13);
+}
+
+#drum-picker .well::after {
+    background: linear-gradient(rgb(19 18 26 / .82) 35%, rgb(25 21 32 / .82) 75%, rgb(19 16 24 / .82));
+    box-shadow: inset 0 -1.5px 1px rgb(255 255 255 / .06), inset 0 8px 12px 1px rgb(0 0 0 / .2);
+}
+
+/* Each drum is a soft cylinder. */
+#drum-picker [role=spinbutton] {
+    width: 106px;
+    background: linear-gradient(90deg, rgb(0 0 0 / .027), rgb(255 255 255 / .022), rgb(0 0 0 / .027));
+}
+
+#drum-picker [role=spinbutton]:first-child {
+    width: 118px;
+}
+
+#drum-picker [role=spinbutton]:focus-visible {
+    border-radius: 26px;
+}
+
+#drum-picker .lens,
+#drum-picker .pool {
+    inset: 72px 11px;
+    border-radius: 17px;
+    pointer-events: none;
+}
+
+/* This lens is too wide for the usual sheen from its corner. At dusk, well and lens let the day behind them shine through. */
+#drum-picker .lens {
+    background: radial-gradient(220px 28px at 33.5% 3.5%, rgb(255 255 255 / .21), transparent), linear-gradient(#0d0f15, #111319);
+}
+
+#drum-picker .lens::before {
+    background: #fff;
+}
+
+#drum-picker .lens::after {
+    background: linear-gradient(rgb(241 174 178 / .63), rgb(247 178 211 / .47) 14%, rgb(220 179 215 / .36) 26%, rgb(172 136 203 / .27) 45%,
+        rgb(118 87 149 / .3) 64%, rgb(101 63 138 / .36) 75%, rgb(115 51 173 / .55) 92%);
+    box-shadow: inset -1.4px 2px .6px #f7cccd, inset 1.5px -2px .2px #f1d1ff;
+}
+
+#drum-picker .lens .night {
+    box-shadow: 0 2.2px 8.3px -1.9px #afbaff, 0 7.3px 23px -3.3px rgb(107 137 255 / .7);
+}
+
+#drum-picker .lens .day {
+    box-shadow: 0 -5.3px 21px -2.7px #ff9b14, 0 10px 23px -3px rgb(145 101 52 / .5);
+}
+
+#drum-picker .lens .dusk {
+    box-shadow: 0 -7.5px 22px -3.5px rgb(227 112 145 / .63), 0 9.5px 17.9px -5.1px rgb(144 90 249 / .74);
+}
+
+/* A pool of light in the middle of the lens. */
+#drum-picker .pool {
+    position: absolute;
+    background: radial-gradient(104px 36px at 50% 57%, color-mix(in srgb, #8095ff, #cd84ac calc(100% * var(--dusk))), transparent);
+    filter: opacity(.33);
+    opacity: calc(1 - var(--day));
+}
+
+#drum-picker canvas {
+    position: absolute;
+    inset: 0;
+}
+
+/* --- Toast island ------------------------------------------------------ */
+
+#toast-island {
+    gap: 24px;
+    align-content: center;
+}
+
+#toast-island[data-outcome=alarm] {
+    background: radial-gradient(115% 125% at 50% 40%, #2a141a, #010603);
+}
+
+#toast-island .island {
+    padding: 11px;
+    border-radius: 43px;
+}
+
+#toast-island .island .well {
+    height: 64px;
+    border-radius: 32px;
+}
+
+/* The medallion's light on the well around it. */
+#toast-island .pool {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle 72px at 32px, color-mix(in srgb, color-mix(in srgb, #7a97fc, #ff9b14 calc(100% * var(--day))),
+        #e37091 calc(100% * var(--dusk))), transparent);
+    opacity: calc(.12 + .1 * var(--daylight));
+}
+
+#toast-island .island .lens {
+    top: 6px;
+    left: 6px;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+}
+
+#toast-island [data-outcome=good] {
+    --rim: #bffbe4;
+    --inside: #28a078;
+    --near: #64c8a0;
+    --far: #3aa382;
+}
+
+#toast-island [data-outcome=alarm] {
+    --rim: #fbcbd0;
+    --inside: #be4650;
+    --near: #dc6e78;
+    --far: #b44650;
+}
+
+#toast-island canvas {
+    position: absolute;
+    top: 6px;
+    left: 6px;
+}
+
+#toast-island p {
+    position: absolute;
+    top: 14px;
+    left: 72px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+#toast-island strong {
+    display: block;
+    font-size: 13.5px;
+    font-weight: 650;
+    letter-spacing: -.022em;
+    line-height: 17px;
+}
+
+#toast-island small {
+    --night-ink: #808088;
+    --dusk-ink: #9d94a6;
+    --day-ink: #62656e;
+    font-size: 11px;
+    letter-spacing: .012em;
+}
+
+#toast-island .percent {
+    position: absolute;
+    top: 17px;
+    right: 17.4px;
+    color: color-mix(in srgb, #c8cdff, #eed9c8 calc(100% * var(--dusk)));
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .04em;
+}
+
+#toast-island canvas:last-child {
+    top: 44px;
+    left: 68.2px;
+}
+
+/* A bar this thin has only a small shadow. */
+#toast-island .rail {
+    padding: 3px;
+    border-radius: 20px;
+    box-shadow: inset 0 1.4px .5px rgb(255 255 255 / .2), inset 0 0 0 1px rgb(255 255 255 / .045), 0 3px 6px rgb(0 0 0 / .4);
+}
+
+#toast-island .rail::before {
+    box-shadow: 0 10px 21px rgb(0 0 0 / .55);
+}
+
+#toast-island .rail .well {
+    display: flex;
+    height: 34px;
+    padding: 3px;
+    overflow: visible;
+    border-radius: 17px;
+}
+
+#toast-island .rail .lens {
+    inset: 3px auto 3px 3px;
+    width: 71px;
+    border-radius: 14px;
+}
+
+#toast-island button {
+    --night-ink: #7a7a82;
+    --dusk-ink: #928b9d;
+    --day-ink: #62656e;
+    position: relative;
+    width: 71px;
+    padding-top: 3.8px;
+    border-radius: 14px;
+    font-size: 11.5px;
+    font-weight: 625;
+    letter-spacing: -.005em;
+}
+
+#toast-island button[aria-current] {
+    --night-ink: #fff;
+    --dusk-ink: #fff0dc;
+    --day-ink: #0e0f13;
+}

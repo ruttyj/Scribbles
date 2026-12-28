@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dot Matrix UI Kit V1</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="style.css">
+    <script defer src="motion.js"></script>
+    <script defer src="dots.js"></script>
+    <script defer src="tab-bar.js"></script>
+    <script defer src="split-pill.js"></script>
+    <script defer src="command-palette.js"></script>
+    <script defer src="radial-dial.js"></script>
+    <script defer src="drum-picker.js"></script>
+    <script defer src="toast-island.js"></script>
+</head>
+<body>
+    <svg hidden>
+        <symbol id="command" viewBox="0 0 12 12">
+            <path d="M4 4H2.6A1.6 1.6 0 1 1 4 2.6V9.4A1.6 1.6 0 1 1 2.6 8H9.4A1.6 1.6 0 1 1 8 9.4V2.6A1.6 1.6 0 1 1 9.4 4Z"/>
+        </symbol>
+    </svg>
+
+    <h1>Dot Matrix UI Kit V1</h1>
+
+    <main>
+        <section class="stage skin" id="tab-bar" aria-label="Floating tab bar">
+            <nav class="shell skin">
+                <div class="well skin">
+                    <canvas width="460" height="64"></canvas>
+                    <div class="lens skin"></div>
+                    <canvas width="460" height="64"></canvas>
+                    <button type="button" class="ink">Home</button>
+                    <button type="button" class="ink">Search</button>
+                    <button type="button" class="ink">Inbox</button>
+                    <button type="button" class="ink">AI</button>
+                    <button type="button" class="ink">Profile</button>
+                </div>
+            </nav>
+        </section>
+
+        <section class="stage skin" id="split-pill" aria-label="Morphing split pill">
+            <div class="shell skin">
+                <div class="well skin">
+                    <div class="pool"></div>
+                    <div class="layer bridge">
+                        <div class="lens skin"></div>
+                        <canvas width="430" height="56"></canvas>
+                    </div>
+                    <div class="lens skin"></div>
+                    <div class="layer options">
+                        <button type="button" data-icon="link" data-busy="Copying…" data-done="Link copied">
+                            <canvas class="icon" width="44" height="44"></canvas><span class="ink">Copy Link</span>
+                        </button>
+                        <button type="button" data-icon="airdrop" data-busy="Sharing…" data-done="Shared">
+                            <canvas class="icon" width="44" height="44"></canvas><span class="ink">AirDrop</span>
+                        </button>
+                        <button type="button" data-icon="send" data-busy="Sending…" data-done="Sent">
+                            <canvas class="icon" width="44" height="44"></canvas><span class="ink">Send</span>
+                        </button>
+                        <button type="button" class="back" aria-label="Close">
+                            <canvas class="icon" width="44" height="44"></canvas>
+                        </button>
+                    </div>
+                    <div class="layer trigger">
+                        <div class="lens skin"></div>
+                        <button type="button">
+                            <canvas class="icon" width="44" height="44"></canvas><span class="ink">Share</span>
+                        </button>
+                    </div>
+                    <div class="layer status" role="status">
+                        <div class="lens skin"></div>
+                        <canvas class="icon" width="44" height="44"></canvas><span class="ink"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="stage skin" id="command-palette" aria-label="Command palette">
+            <div class="shell skin">
+                <div class="well skin">
+                    <header>
+                        <div class="key">
+                            <div class="lens skin"></div>
+                            <canvas width="42" height="42"></canvas>
+                        </div>
+                        <span class="ink">Search commands…</span>
+                        <output class="ink"></output>
+                        <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>K</kbd>
+                    </header>
+                    <canvas class="scan" width="430" height="12"></canvas>
+                    <div class="rows">
+                        <div class="lens skin"></div>
+                        <button type="button" data-icon="document" data-busy="Creating…" data-done="Created">
+                            <span class="ink">New Document</span>
+                            <span class="ink hint">Design Systems</span>
+                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>N</kbd>
+                        </button>
+                        <button type="button" data-icon="rocket" data-busy="Deploying…" data-done="Deployed">
+                            <span class="ink">Deploy Production</span>
+                            <span class="ink hint">main → edge</span>
+                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>D</kbd>
+                        </button>
+                        <button type="button" data-icon="moon" data-busy="Shifting…" data-done="Ceramic Light">
+                            <span class="ink">Toggle Ceramic Mode</span>
+                            <span class="ink hint">Night ↔ Ceramic</span>
+                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>T</kbd>
+                        </button>
+                        <button type="button" data-icon="link" data-busy="Copying…" data-done="Link copied">
+                            <span class="ink">Invite Collaborators</span>
+                            <span class="ink hint">Copy team link</span>
+                            <kbd class="skin"><svg viewBox="0 0 12 12" aria-label="Command"><use href="#command"/></svg>I</kbd>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="stage skin" id="radial-dial" aria-label="Radial context dial">
+            <div class="ring shell skin">
+                <div class="well skin">
+                    <canvas width="240" height="240"></canvas>
+                    <button type="button" class="ink" data-busy="Pinning…" data-done="Pinned">Pin</button>
+                    <button type="button" class="ink" data-busy="Opening…" data-done="Editing">Edit</button>
+                    <button type="button" class="ink" data-busy="Deleting…" data-done="Deleted">Delete</button>
+                    <button type="button" class="ink" data-busy="Sharing…" data-done="Shared">Share</button>
+                </div>
+            </div>
+            <div class="hub shell skin">
+                <div class="well skin">
+                    <div class="lens skin"></div>
+                    <canvas width="60" height="60"></canvas>
+                </div>
+            </div>
+            <output></output>
+        </section>
+
+        <section class="stage skin" id="drum-picker" aria-label="Drum time picker">
+            <div class="shell skin">
+                <div class="well skin">
+                    <div role="spinbutton" tabindex="0" aria-label="Hour"></div>
+                    <div role="spinbutton" tabindex="0" aria-label="Minute"></div>
+                    <div role="spinbutton" tabindex="0" aria-label="AM or PM"></div>
+                    <div class="lens skin"></div>
+                    <div class="pool"></div>
+                    <canvas width="332" height="200"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="stage skin" id="toast-island" aria-label="Live toast island">
+            <div class="island shell skin">
+                <div class="well skin">
+                    <div class="pool"></div>
+                    <div class="lens skin"></div>
+                    <canvas width="52" height="52"></canvas>
+                    <p role="status"><strong class="ink"></strong> <small class="ink"></small></p>
+                    <span class="percent" aria-hidden="true"></span>
+                    <canvas width="290" height="16"></canvas>
+                </div>
+            </div>
+            <div class="rail shell skin">
+                <div class="well skin">
+                    <div class="lens skin"></div>
+                    <button type="button" class="ink">Upload</button>
+                    <button type="button" class="ink">Deploy</button>
+                    <button type="button" class="ink">Payment</button>
+                    <button type="button" class="ink">Alert</button>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

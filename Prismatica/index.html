@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="style.css">
     <script defer src="../city-sim/three.js"></script>
     <script defer src="artwork.js"></script>
+    <script defer src="flare.js"></script>
     <script defer src="photo.js"></script>
     <script defer src="backgrounds.js"></script>
     <script defer src="reality.js"></script>
@@ -35,6 +36,9 @@
             <label title="Adjust scene contrast · 100% is neutral">Contrast <output for="contrast"></output>
                 <input form="settings" id="contrast" type="range" max="200" value="100">
             </label>
+            <label id="flareControl" title="Strength of the spectrum, light shafts and drifting sparks">Flare <output for="flarePower"></output>
+                <input form="settings" id="flarePower" type="range" value="80">
+            </label>
             <label id="photoControl" title="Blend the Fractal sky effect into the background image" hidden>Sky style <output for="skyStyle"></output>
                 <input form="settings" id="skyStyle" type="range" value="85">
             </label>
@@ -48,7 +52,8 @@
                 </summary>
                 <fieldset>
                     <legend>Background</legend>
-                    <label><input type="radio" name="background" value="fractal" checked><i aria-hidden="true"></i>Fractal sky</label>
+                    <label><input type="radio" name="background" value="solar" checked><i aria-hidden="true"></i>Solar flare</label>
+                    <label><input type="radio" name="background" value="fractal"><i aria-hidden="true"></i>Fractal sky</label>
                     <label><input type="radio" name="background" value="lake"><i aria-hidden="true"></i>Alpine dusk</label>
                     <label><input type="radio" name="background" value="city"><i aria-hidden="true"></i>Midnight city</label>
                     <label><input type="radio" name="background" value="void"><i aria-hidden="true"></i>Void</label>

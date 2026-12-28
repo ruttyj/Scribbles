@@ -44,6 +44,7 @@ uniform float focus;
 
 ${noiseShader}
 ${realityShader}
+${flareShader}
 
 // Reserve most of each spectral cycle for vermilion, amber and gold.
 vec3 spectrum(float phase) {
@@ -209,6 +210,9 @@ void main() {
         vec3 prism = corona(local, tangent, r - 1., radiance * radiance + hover + pulse, tint);
         float fade = 1. - smoothstep(1.45, 2.7, r);
         float amount = dispersion * smoothstep(.24, .65, r) * fade;
+        if (solarFlare) {
+            amount *= .72;
+        }
         color *= mix(vec3(1.), tint, amount * .72 * (1. - smoothstep(.5, 1., white)));
         color += (1. - color) * (1. - exp(-prism * amount));
     }
@@ -219,6 +223,10 @@ void main() {
     float shade = smoothstep(0., .26, min(screen.y, 1. - screen.y));
     world *= mix(.44, 1., shade);
     color += max(vec3(0.), 1. - color) * world * transmission * reveal;
+    if (solarFlare && flarePower > 0.) {
+        vec3 light = solarLight(p, r, local);
+        color += max(vec3(0.), 1. - color) * (1. - exp(-light));
+    }
 
     // Fill the backlit silhouette last so the core never washes out its profile.
     float floorLight = smoothstep(.26, .49, -p.y);

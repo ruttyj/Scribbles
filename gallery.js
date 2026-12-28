@@ -60,6 +60,11 @@ window.scribbles = [
     "preview": "previews/Prismatica/index.html.webp"
   },
   {
+    "path": "tidal/index.html",
+    "title": "Tidal — Ocean Wave Simulation",
+    "preview": "previews/tidal/index.html.webp"
+  },
+  {
     "path": "Unlock-Wave.html",
     "title": "Unlock Wave Card",
     "preview": "previews/Unlock-Wave.html.webp"

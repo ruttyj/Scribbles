@@ -5,6 +5,7 @@ const play = document.querySelector('#play');
 const expand = document.querySelector('#expand');
 const picker = document.querySelector('#picker');
 const photoControl = document.querySelector('#photoControl');
+const flareControl = document.querySelector('#flareControl');
 const textures = new Map();
 const styledPhotos = new Map();
 const rotation = new THREE.Euler();
@@ -26,6 +27,9 @@ const uniforms = {
     skyStyle: { value: 0 },
     grayscale: { value: 0 },
     contrast: { value: 1 },
+    solarFlare: { value: false },
+    flarePower: { value: 0 },
+    hueOffset: { value: 0 },
     voidScene: { value: false },
     fractalSky: { value: false },
     warp: { value: 0 },
@@ -51,6 +55,7 @@ let hovering = false;
 let previousTime = 0;
 let renderer;
 const scene = new THREE.Scene();
+const sparks = createFlareParticles(uniforms);
 const tonePass = createTonePass(uniforms.grayscale, uniforms.contrast);
 const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
 camera.position.z = 1;
@@ -73,13 +78,16 @@ function layoutSphere() {
     const top = document.querySelector('header').offsetHeight * .76;
     const bottom = document.querySelector('footer').offsetTop;
     const available = bottom - top;
-    const radius = Math.min(width * .31, height * .263, available * .39);
+    const radius = uniforms.solarFlare.value
+        ? Math.min(width * .253, height * .197, available * .32)
+        : Math.min(width * .31, height * .263, available * .39);
     uniforms.radius.value = radius * scale;
     uniforms.center.value.set(width * scale / 2, (height - top - available / 2) * scale);
 }
 
 function render() {
     uniforms.orientation.value.setFromMatrix4(transform.makeRotationFromEuler(rotation));
+    sparks.visible = uniforms.solarFlare.value && uniforms.flarePower.value > 0;
     if (uniforms.grayscale.value > 0 || uniforms.contrast.value !== 1) {
         const { target, screen } = tonePass;
         const { x, y } = uniforms.viewport.value;
@@ -109,6 +117,7 @@ function frame(now) {
 }
 
 function shiftHue(degrees) {
+    uniforms.hueOffset.value = degrees / 360;
     // Rotate the stops together to preserve the uneven widths of the gold and red bands.
     const colors = uniforms.palette.value;
     for (let i = 0; i < colors.length; i++) {
@@ -140,6 +149,8 @@ function chooseBackground(input) {
     summary.setAttribute('aria-label', 'Background, ' + input.parentElement.textContent);
     uniforms.fractalSky.value = input.value === 'fractal';
     uniforms.voidScene.value = input.value === 'void';
+    uniforms.solarFlare.value = input.value === 'solar';
+    flareControl.hidden = !uniforms.solarFlare.value;
     uniforms.backgroundMap.value = textures.get(input.value) || textures.get('fractal');
     const photo = Object.hasOwn(backgrounds, input.value);
     if (photo && !styledPhotos.has(input.value)) {
@@ -154,6 +165,7 @@ function chooseBackground(input) {
 function bindPicker() {
     const summary = picker.querySelector('summary');
     const thumbnails = {
+        solar: 'radial-gradient(circle, #fffbd5, #fa8e24 12%, transparent 42%), linear-gradient(165deg, #1c0c1c, #a03811 45%, #fff3c1 50%, #103d51 58%, #080817)',
         void: 'radial-gradient(circle, white, #413e61 17%, #080716 42%, black)',
         fractal: 'radial-gradient(circle at 26% 32%, #fffa97, #ed6426 12%, transparent 40%), linear-gradient(#196691, #92629d, #160432)'
     };
@@ -298,6 +310,7 @@ async function start() {
         texture.wrapS = texture.wrapT = THREE.MirroredRepeatWrapping;
         textures.set(key, texture);
     }));
+    textures.set('solar', renderBackground(renderer, camera, solarSkyShader).texture);
     textures.set('fractal', renderBackground(renderer, camera, skyShader).texture);
 
     const material = new THREE.ShaderMaterial({
@@ -308,6 +321,7 @@ async function start() {
     scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material));
     scene.add(createElectricShell(uniforms));
     addFractalVault(scene, uniforms);
+    scene.add(sparks);
     bindControls();
     bindGestures();
     setPaused(paused);

@@ -8,6 +8,7 @@ uniform sampler2D backgroundMap;
 uniform sampler2D styleMap;
 uniform float skyStyle;
 uniform bool fractalSky;
+uniform bool solarFlare;
 uniform bool voidScene;
 uniform float warp;
 
@@ -36,6 +37,13 @@ vec3 landscape(vec2 uv, vec2 size, vec2 p) {
 vec3 panorama(vec2 p) {
     if (voidScene) {
         return vec3(0.);
+    }
+    if (solarFlare) {
+        vec2 frame = max(vec2(4.8, 5.7), viewport * vec2(1.06, 1.18) / radius);
+        vec2 drift = (orientation[2].xy + .16 * pointer * focus) * .012;
+        vec4 gas = texture2D(backgroundMap, .5 + p / frame + drift);
+        float glint = .5 + .5 * cos(5. * p.x - 2. * p.y + clockTime * .61);
+        return gas.rgb * (.94 + gas.a * glint * .7);
     }
     vec2 size = vec2(textureSize(backgroundMap, 0));
     float scale = max(viewport.x / size.x, viewport.y / size.y);

@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<!--
+    Light trail: the pointer pours light into a slow, invisible fluid.
+
+    Original code, written from published techniques:
+    - Fluid flow: Jos Stam, "Stable Fluids", SIGGRAPH 1999, on the graphics card as described by
+      Mark J. Harris, "Fast Fluid Dynamics Simulation on the GPU", GPU Gems, chapter 38, 2004.
+    - Light that stays sharp while it moves: Andrew Selle and others, "An Unconditionally Stable
+      MacCormack Method", Journal of Scientific Computing, 2008.
+    - Faster pressure solve: Gene Golub and Richard Varga, "Chebyshev semi-iterative methods", 1961.
+    - Glow: Greg James and John O'Rorke, "Real-Time Glow", GPU Gems, chapter 21, 2004.
+    - Smooth stroke ends: George Polya's 1945 approximation of the error function.
+    No third-party code is included.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Light trail</title>
+<link rel="icon" href="data:,"> <!-- keeps the browser from asking for favicon.ico -->
+<style>
+    html {
+        height: 100%;
+    }
+
+    body {
+        display: flex;
+        align-items: center;
+        min-height: 100%;
+        margin: 0;
+        background: #f4efe6 url("background.jpg") 25% 50% / cover no-repeat;
+    }
+
+    p {
+        max-width: 11em;
+        margin: 0 0 0 7vw;
+        color: #2b2925;
+        font: 400 clamp(1.6rem, 3.4vw, 3.4rem) / 1.2 system-ui, sans-serif;
+    }
+
+    canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+    }
+</style>
+</head>
+<body>
+<p>Move the pointer and leave a line of light.</p>
+<canvas aria-hidden="true"></canvas>
+
+<script>
+'use strict';
+
+// --- Settings ----------------------------------------------------------------
+// Lengths are CSS pixels and rates are per second, unless noted.
+
+// Grids, in cells along the shorter side of the window.
+const LIGHT_CELLS = 768;
+const FLOW_CELLS = 160;
+const PRESSURE_STEPS = 10;
+const PRESSURE_KEEP = 0.982; // share of the last frame's pressure that the next one starts from
+const PRESSURE_REACH = 0.97; // nearer to 1 evens out wider areas, but needs more steps
+
+// The light chases a point that chases the pointer, which gives the soft start and the slight lag.
+const FOLLOW_RATE = 38.1;
+
+// A stroke drags the fluid along.
+const DRAG_RADIUS = 21.8;
+const DRAG_BLUR = 1.07; // widens what strokes and rays move; in cells of the flow grid
+const DRAG_GRIP = 0.479; // 1 would give the fluid the full speed of the stroke
+const FLOW_FADE = 1.21;
+
+// In every frame the flow carries itself along first and the light after that. The light follows
+// the flow of this share of a frame earlier, which keeps the amount of light in whirls right.
+const LIGHT_LAG = 0.258;
+
+// A click throws out short rays of light that set the fluid spinning.
+const RAY_COUNT = 6;
+const RAY_JITTER = 0.25; // share of the angle between two rays
+const RAY_START = 2.63; // distances from the pointer
+const SHORTEST_RAY = 21;
+const LONGEST_RAY = 34;
+const RAY_LIGHT = 0.47; // compared with a stroke
+const RAY_RADIUS = 15.7; // of the fluid that a ray moves
+const RAY_SPEED = 605; // outward
+const RAY_SPIN = 408; // sideways, clockwise
+
+// A stroke lays down three kinds of light that cool at their own speed: a wide blue mist, a thin
+// blue core, and heat as thin as the core. Colours are amounts of red, green and blue light.
+const MIST_RADIUS = 9.2;
+const MIST_BLUR = 5.55; // widens the mist; in cells of the light grid
+const CORE_RADIUS = 0.92; // in cells of the light grid
+const MIST_FADE = 2.9;
+const CORE_FADE = 4.56;
+const HEAT_FADE = 19.4;
+const MIST_COLOUR = [0.174, 0.363, 1.41];
+const CORE_COLOUR = [1.32, 2.86, 11.3];
+const HEAT_COLOUR = [0, 6.8, 0]; // turns the blue core cyan
+const DENSE_HEAT_COLOUR = [16.9, 15.8, 16.4]; // and white where the heat is dense
+
+// The glow is the image itself on a grid half as fine, plus three blurs of it, each on a grid
+// half as fine as the last.
+const GLOW_BLURS = [3.7, 5.2, 5.76]; // Gaussian sigma in cells of the blur's own grid
+const GLOW_WEIGHTS = [0.83, 1.26, 1.09, 0.967]; // sharp, small, medium, large
+
+const EDGE_FADE = 0.02; // share of the window in which the light ends at each edge
+
+const FIRST_STEP = 1 / 60; // seconds, used when the animation wakes up
+const SHORTEST_STEP = 0.001; // some browsers round time so far that two frames can share one
+const LONGEST_STEP = 1 / 30; // slower frames count as this long
+const REST_AFTER = 6; // seconds of animation without pointer events until it sleeps
+
+// --- Shaders -----------------------------------------------------------------
+const VERTEX_SHADER = `#version 300 es
+out vec2 uv;
+
+// One triangle that covers the whole target.
+void main() {
+    uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const SHADER_HEAD = `#version 300 es
+precision highp float;
+in vec2 uv;
+out vec4 result;
+`;
+
+const STROKES = `
+uniform vec2 world;
+uniform vec4 stroke; // start and end point
+uniform int rayCount;
+uniform vec4 rays[${RAY_COUNT}]; // start and end points
+
+float errorFunction(float x) {
+    return sign(x) * sqrt(1.0 - exp(-1.2732 * x * x));
+}
+
+// A soft round brush dragged along the stroke. Strokes laid end to end add up to an even
+// line, so neither the frame rate nor the speed changes its brightness.
+float strokeAt(vec2 point, float radius) {
+    vec2 line = stroke.zw - stroke.xy;
+    float size = length(line);
+    vec2 direction = line / max(size, 0.0001);
+    vec2 offset = point - stroke.xy;
+    float along = dot(offset, direction);
+    float across = dot(offset, vec2(-direction.y, direction.x)) / radius;
+    float ends = 0.5 * (errorFunction(along / radius) - errorFunction((along - size) / radius));
+    return ends * exp(-across * across);
+}
+
+// A soft line that keeps its full strength up to its ends.
+float rayAt(vec2 point, vec4 ray, float radius) {
+    vec2 line = ray.zw - ray.xy;
+    float along = clamp(dot(point - ray.xy, line) / dot(line, line), 0.0, 1.0);
+    vec2 offset = (point - ray.xy - along * line) / radius;
+    return exp(-dot(offset, offset));
+}
+`;
+
+const COLOURS = `
+uniform vec3 mistColour;
+uniform vec3 coreColour;
+uniform vec3 heatColour;
+uniform vec3 denseHeatColour;
+
+// Stored light is (mist, core, heat).
+vec3 colourOf(vec3 light) {
+    return light.x * mistColour
+        + light.y * coreColour
+        + light.z * heatColour
+        + light.z * light.z * denseHeatColour;
+}
+`;
+
+// Lets the stroke drag the fluid along and the rays set it moving, and slows all of it down.
+const DRAG_SHADER = `${SHADER_HEAD}${STROKES}
+uniform sampler2D flow;
+uniform vec2 strokeVelocity;
+uniform float strokeRadius;
+uniform float grip;
+uniform vec2 rayVelocities[${RAY_COUNT}];
+uniform float rayRadius;
+uniform float fade;
+
+void main() {
+    vec2 point = uv * world;
+    vec2 velocity = texture(flow, uv).xy;
+    velocity = mix(velocity, strokeVelocity, grip * strokeAt(point, strokeRadius));
+    for (int i = 0; i < rayCount; i++) {
+        velocity = mix(velocity, rayVelocities[i], rayAt(point, rays[i], rayRadius));
+    }
+    result = vec4(fade * velocity, 0.0, 0.0);
+}`;
+
+// How much more fluid leaves each cell than enters it. The window's edges are walls.
+const DIVERGENCE_SHADER = `${SHADER_HEAD}
+uniform sampler2D flow;
+
+void main() {
+    ivec2 cell = ivec2(gl_FragCoord.xy);
+    ivec2 last = textureSize(flow, 0) - 1;
+    vec2 here = texelFetch(flow, cell, 0).xy;
+    float left = cell.x > 0 ? texelFetch(flow, cell - ivec2(1, 0), 0).x : -here.x;
+    float right = cell.x < last.x ? texelFetch(flow, cell + ivec2(1, 0), 0).x : -here.x;
+    float above = cell.y > 0 ? texelFetch(flow, cell - ivec2(0, 1), 0).y : -here.y;
+    float below = cell.y < last.y ? texelFetch(flow, cell + ivec2(0, 1), 0).y : -here.y;
+    result = vec4(0.5 * (right - left + below - above), 0.0, 0.0, 0.0);
+}`;
+
+const NEIGHBOURS = `
+uniform sampler2D pressure;
+
+// Pressure in the cells to the left, to the right, above and below.
+vec4 neighbourPressure() {
+    vec2 cell = 1.0 / vec2(textureSize(pressure, 0));
+    return vec4(
+        texture(pressure, uv - vec2(cell.x, 0.0)).x,
+        texture(pressure, uv + vec2(cell.x, 0.0)).x,
+        texture(pressure, uv - vec2(0.0, cell.y)).x,
+        texture(pressure, uv + vec2(0.0, cell.y)).x
+    );
+}
+`;
+
+// One Jacobi step towards the pressure that evens out the divergence, overshot by `boost`.
+const PRESSURE_SHADER = `${SHADER_HEAD}${NEIGHBOURS}
+uniform sampler2D divergence;
+uniform sampler2D lastPressure;
+uniform float boost;
+uniform float keep;
+
+void main() {
+    float excess = texture(divergence, uv).x;
+    float better = 0.25 * (keep * dot(neighbourPressure(), vec4(1.0)) - excess);
+    result = vec4(mix(texture(lastPressure, uv).x, better, boost), 0.0, 0.0, 0.0);
+}`;
+
+const EVEN_OUT_SHADER = `${SHADER_HEAD}${NEIGHBOURS}
+uniform sampler2D flow;
+
+void main() {
+    vec4 around = neighbourPressure();
+    vec2 slope = 0.5 * vec2(around.y - around.x, around.w - around.z);
+    result = vec4(texture(flow, uv).xy - slope, 0.0, 0.0);
+}`;
+
+// Lays down new light and cools all of it.
+const POUR_SHADER = `${SHADER_HEAD}${STROKES}
+uniform sampler2D light;
+uniform float mistRadius;
+uniform float coreRadius;
+uniform float rayLight;
+uniform vec3 fades;
+
+void main() {
+    vec2 point = uv * world;
+    float mist = strokeAt(point, mistRadius);
+    float core = strokeAt(point, coreRadius);
+    for (int i = 0; i < rayCount; i++) {
+        mist += rayLight * rayAt(point, rays[i], mistRadius);
+        core += rayLight * rayAt(point, rays[i], coreRadius);
+    }
+    result = vec4(fades * (texture(light, uv).xyz + vec3(mist, core, core)), 0.0);
+}`;
+
+const TRAVEL = `
+uniform sampler2D flow;
+uniform vec2 world;
+uniform float dt;
+uniform float lag;
+
+// How far the flow at a point goes in one step, as a share of the window.
+vec2 travelAt(vec2 point) {
+    return dt * texture(flow, point).xy / world;
+}
+`;
+
+// Lets the flow carry an image along. What the flow was like a moment ago is now a little
+// further downstream.
+const CARRY_SHADER = `${SHADER_HEAD}${TRAVEL}
+uniform sampler2D image;
+
+void main() {
+    vec2 travel = travelAt(uv + lag * travelAt(uv));
+    result = texture(image, uv - travel);
+}`;
+
+// Carrying blurs the image a little in every frame. Carrying the result back again shows how
+// much; taking away half of that keeps thin lines thin.
+const SHARPEN_SHADER = `${SHADER_HEAD}${TRAVEL}
+uniform sampler2D image;
+uniform sampler2D carried;
+
+void main() {
+    vec2 travel = travelAt(uv + lag * travelAt(uv));
+    vec2 travelBack = travelAt(uv - lag * travelAt(uv));
+    vec4 blur = texture(carried, uv + travelBack) - texture(image, uv);
+    vec4 sharp = texture(carried, uv) - 0.5 * blur;
+
+    // Nothing may come out brighter or darker than the four cells around where it came from.
+    ivec2 last = textureSize(image, 0) - 1;
+    ivec2 cell = ivec2(floor((uv - travel) * vec2(last + 1) - 0.5));
+    vec4 darkest = texelFetch(image, clamp(cell, ivec2(0), last), 0);
+    vec4 brightest = darkest;
+    for (int y = 0; y <= 1; y++) {
+        for (int x = 0; x <= 1; x++) {
+            vec4 near = texelFetch(image, clamp(cell + ivec2(x, y), ivec2(0), last), 0);
+            darkest = min(darkest, near);
+            brightest = max(brightest, near);
+        }
+    }
+    result = clamp(sharp, darkest, brightest);
+}`;
+
+const GLOW_SHADER = `${SHADER_HEAD}${COLOURS}
+uniform sampler2D light;
+
+void main() {
+    result = vec4(colourOf(texture(light, uv).xyz), 0.0);
+}`;
+
+// Gaussian blur along one direction.
+const BLUR_SHADER = `${SHADER_HEAD}
+const int REACH = 15;
+uniform sampler2D image;
+uniform vec2 stride;
+uniform float sigma;
+
+void main() {
+    vec4 sum = vec4(0.0);
+    float total = 0.0;
+    for (int i = -REACH; i <= REACH; i++) {
+        float distance = float(i) / sigma;
+        float weight = exp(-0.5 * distance * distance);
+        sum += weight * texture(image, uv + float(i) * stride);
+        total += weight;
+    }
+    result = sum / total;
+}`;
+
+// Adds light and glow, exposes them like film, and covers the page only where there is light.
+const SCREEN_SHADER = `${SHADER_HEAD}${COLOURS}
+uniform sampler2D light;
+uniform sampler2D sharpGlow;
+uniform sampler2D smallGlow;
+uniform sampler2D mediumGlow;
+uniform sampler2D largeGlow;
+uniform vec4 glowWeights;
+
+void main() {
+    vec2 spot = vec2(uv.x, 1.0 - uv.y); // y grows downward in all images, but upward on the canvas
+    vec3 total = colourOf(texture(light, spot).xyz)
+        + glowWeights.x * texture(sharpGlow, spot).rgb
+        + glowWeights.y * texture(smallGlow, spot).rgb
+        + glowWeights.z * texture(mediumGlow, spot).rgb
+        + glowWeights.w * texture(largeGlow, spot).rgb;
+    vec3 colour = 1.0 - exp(-total);
+    vec2 inside = smoothstep(0.0, ${EDGE_FADE}, min(uv, 1.0 - uv));
+    result = inside.x * inside.y * vec4(colour, max(colour.r, max(colour.g, colour.b)));
+}`;
+
+// --- WebGL helpers -----------------------------------------------------------
+const canvas = document.querySelector('canvas');
+const gl = canvas.getContext('webgl2', { antialias: false, depth: false });
+
+function compileShader(type, source) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    return shader;
+}
+
+// Returns the linked program and a map from uniform name to its location and type.
+function createProgram(fragmentSource) {
+    const handle = gl.createProgram();
+    gl.attachShader(handle, compileShader(gl.VERTEX_SHADER, VERTEX_SHADER));
+    gl.attachShader(handle, compileShader(gl.FRAGMENT_SHADER, fragmentSource));
+    gl.linkProgram(handle);
+    if (!gl.getProgramParameter(handle, gl.LINK_STATUS)) {
+        const shaders = gl.getAttachedShaders(handle);
+        throw new Error(shaders.map((shader) => gl.getShaderInfoLog(shader)).join('\n'));
+    }
+
+    const uniforms = {};
+    const count = gl.getProgramParameter(handle, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i += 1) {
+        const { name, type } = gl.getActiveUniform(handle, i);
+        uniforms[name.replace('[0]', '')] = { type, location: gl.getUniformLocation(handle, name) };
+    }
+    return { handle, uniforms };
+}
+
+// A half-float image that can be drawn to and read from. WebGL starts it off as all zeros.
+function createTarget(width, height) {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, width, height);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    const framebuffer = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    return { texture, framebuffer, width, height };
+}
+
+function deleteTarget(target) {
+    gl.deleteTexture(target.texture);
+    gl.deleteFramebuffer(target.framebuffer);
+}
+
+// `values` maps uniform names to a target (as texture), a number, or an array of numbers.
+function draw(program, target, values) {
+    const setters = {
+        [gl.INT]: 'uniform1iv',
+        [gl.FLOAT]: 'uniform1fv',
+        [gl.FLOAT_VEC2]: 'uniform2fv',
+        [gl.FLOAT_VEC3]: 'uniform3fv',
+        [gl.FLOAT_VEC4]: 'uniform4fv',
+    };
+    gl.useProgram(program.handle);
+    let unit = 0;
+    for (const [name, { type, location }] of Object.entries(program.uniforms)) {
+        if (type === gl.SAMPLER_2D) {
+            gl.activeTexture(gl.TEXTURE0 + unit);
+            gl.bindTexture(gl.TEXTURE_2D, values[name].texture);
+            gl.uniform1i(location, unit);
+            unit += 1;
+        } else {
+            gl[setters[type]](location, [values[name]].flat(2));
+        }
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, target.width, target.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+
+// --- Images ------------------------------------------------------------------
+// `images` holds every target; flow, pressure and light have a `Next` twin, because an image
+// cannot be read and written in the same pass.
+let images = {};
+let world = [1, 1]; // size of the canvas in CSS pixels
+
+function gridSize(cells) {
+    const cell = Math.min(canvas.width, canvas.height) / cells;
+    return [Math.round(canvas.width / cell), Math.round(canvas.height / cell)];
+}
+
+function resize() {
+    world = [canvas.clientWidth, canvas.clientHeight];
+    canvas.width = Math.round(world[0] * devicePixelRatio);
+    canvas.height = Math.round(world[1] * devicePixelRatio);
+
+    Object.values(images).forEach(deleteTarget);
+    const lightCells = Math.min(LIGHT_CELLS, canvas.width, canvas.height); // no finer than the screen
+    images = {};
+    for (const name of ['flow', 'flowNext', 'divergence', 'lastPressure', 'pressure', 'pressureNext']) {
+        images[name] = createTarget(...gridSize(FLOW_CELLS));
+    }
+    for (const name of ['light', 'lightNext', 'lightCarried']) {
+        images[name] = createTarget(...gridSize(lightCells));
+    }
+    images.glow = createTarget(...gridSize(lightCells / 2));
+    GLOW_BLURS.forEach((_, level) => {
+        const size = gridSize(lightCells / 2 ** (level + 1));
+        images[`blur${level}`] = createTarget(...size);
+        images[`halfBlur${level}`] = createTarget(...size);
+    });
+}
+
+// Size of an image's cells in CSS pixels.
+function cellSize(image) {
+    return world[1] / image.height;
+}
+
+function swap(name) {
+    [images[name], images[`${name}Next`]] = [images[`${name}Next`], images[name]];
+}
+
+// --- One frame ---------------------------------------------------------------
+let programs = null;
+
+// Jacobi steps with Chebyshev acceleration, starting from the previous frame's pressure.
+function solvePressure() {
+    let boost = 1;
+    for (let i = 0; i < PRESSURE_STEPS; i += 1) {
+        const { divergence, lastPressure, pressure, pressureNext } = images;
+        const keep = i === 0 ? PRESSURE_KEEP : 1;
+        draw(programs.pressure, pressureNext, { divergence, lastPressure, pressure, boost, keep });
+        Object.assign(images, {
+            lastPressure: pressure, pressure: pressureNext, pressureNext: lastPressure,
+        });
+        boost = i === 0 ? 2 / (2 - PRESSURE_REACH ** 2) : 4 / (4 - PRESSURE_REACH ** 2 * boost);
+    }
+}
+
+function moveFlow(strokes, dt) {
+    const blur = DRAG_BLUR * cellSize(images.flow);
+    draw(programs.drag, images.flowNext, {
+        ...strokes,
+        world,
+        flow: images.flow,
+        strokeRadius: Math.hypot(DRAG_RADIUS, blur),
+        grip: DRAG_GRIP,
+        rayRadius: Math.hypot(RAY_RADIUS, blur),
+        fade: Math.exp(-FLOW_FADE * dt),
+    });
+    swap('flow');
+
+    draw(programs.divergence, images.divergence, { flow: images.flow });
+    solvePressure();
+    draw(programs.evenOut, images.flowNext, { flow: images.flow, pressure: images.pressure });
+    swap('flow');
+
+    draw(programs.carry, images.flowNext, { flow: images.flow, image: images.flow, world, dt, lag: 0 });
+    swap('flow');
+}
+
+function moveLight(strokes, dt) {
+    const cell = cellSize(images.light);
+    draw(programs.pour, images.lightNext, {
+        ...strokes,
+        world,
+        light: images.light,
+        mistRadius: Math.hypot(MIST_RADIUS, MIST_BLUR * cell),
+        coreRadius: CORE_RADIUS * cell,
+        rayLight: RAY_LIGHT,
+        fades: [MIST_FADE, CORE_FADE, HEAT_FADE].map((rate) => Math.exp(-rate * dt)),
+    });
+    swap('light');
+
+    const travel = { flow: images.flow, image: images.light, world, dt, lag: LIGHT_LAG };
+    draw(programs.carry, images.lightCarried, travel);
+    draw(programs.sharpen, images.lightNext, { ...travel, carried: images.lightCarried });
+    swap('light');
+}
+
+function drawScreen() {
+    const colours = {
+        mistColour: MIST_COLOUR,
+        coreColour: CORE_COLOUR,
+        heatColour: HEAT_COLOUR,
+        denseHeatColour: DENSE_HEAT_COLOUR,
+    };
+    draw(programs.glow, images.glow, { ...colours, light: images.light });
+
+    let source = images.glow;
+    GLOW_BLURS.forEach((sigma, level) => {
+        const halfway = images[`halfBlur${level}`];
+        const blurred = images[`blur${level}`];
+        draw(programs.blur, halfway, { image: source, sigma, stride: [1 / halfway.width, 0] });
+        draw(programs.blur, blurred, { image: halfway, sigma, stride: [0, 1 / halfway.height] });
+        source = blurred;
+    });
+
+    draw(programs.screen, { framebuffer: null, width: canvas.width, height: canvas.height }, {
+        ...colours,
+        light: images.light,
+        sharpGlow: images.glow,
+        smallGlow: images.blur0,
+        mediumGlow: images.blur1,
+        largeGlow: images.blur2,
+        glowWeights: GLOW_WEIGHTS,
+    });
+}
+
+// --- Pointer -----------------------------------------------------------------
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let pointer = [0, 0]; // where the light is heading, from the window's top left corner
+let lead = [0, 0]; // chases the pointer
+let tip = [0, 0]; // chases the lead, and is where the light is drawn
+let inside = false; // false until the pointer (re)enters the window
+
+const NO_RAYS = {
+    rayCount: 0,
+    rays: new Array(4 * RAY_COUNT).fill(0),
+    rayVelocities: new Array(2 * RAY_COUNT).fill(0),
+};
+let burst = NO_RAYS; // the rays of a click that still have to be drawn
+
+// Moves a point part of the way to another one.
+function approach(from, to, dt) {
+    const share = 1 - Math.exp(-FOLLOW_RATE * dt);
+    return from.map((value, axis) => value + share * (to[axis] - value));
+}
+
+// Moves the light towards the pointer and returns the stroke it draws on the way.
+function followPointer(dt) {
+    const from = tip;
+    if (reducedMotion.matches) {
+        lead = pointer;
+        tip = pointer;
+    } else {
+        // Two half steps keep the lag the same on slow and fast screens.
+        for (let half = 0; half < 2; half += 1) {
+            lead = approach(lead, pointer, dt / 2);
+            tip = approach(tip, lead, dt / 2);
+        }
+    }
+    const strokeVelocity = tip.map((value, axis) => (value - from[axis]) / dt);
+    return { stroke: [...from, ...tip], strokeVelocity };
+}
+
+// An uneven fan of rays, laid clockwise. Where they overlap, the last one rules the fluid.
+function castRays(centre) {
+    const turn = RAY_COUNT * Math.random();
+    const rays = [];
+    const rayVelocities = [];
+    for (let i = 0; i < RAY_COUNT; i += 1) {
+        const jitter = RAY_JITTER * (2 * Math.random() - 1);
+        const angle = ((turn + i + jitter) / RAY_COUNT) * 2 * Math.PI;
+        const [x, y] = [Math.cos(angle), Math.sin(angle)];
+        const end = SHORTEST_RAY + (LONGEST_RAY - SHORTEST_RAY) * Math.random();
+        for (const distance of [RAY_START, end]) {
+            rays.push(centre[0] + distance * x, centre[1] + distance * y);
+        }
+        rayVelocities.push([RAY_SPEED * x - RAY_SPIN * y, RAY_SPEED * y + RAY_SPIN * x]);
+    }
+    return { rayCount: RAY_COUNT, rays, rayVelocities };
+}
+
+// --- Animation ---------------------------------------------------------------
+let lastFrame = null; // time of the previous frame, null while asleep
+let timeToRest = 0; // seconds of animation left, zero or less while asleep
+
+function animate(now) {
+    const elapsed = lastFrame === null ? FIRST_STEP : (now - lastFrame) / 1000;
+    const dt = Math.min(Math.max(elapsed, SHORTEST_STEP), LONGEST_STEP);
+    const strokes = { ...followPointer(dt), ...burst };
+    burst = NO_RAYS;
+    if (!reducedMotion.matches) {
+        moveFlow(strokes, dt);
+    }
+    moveLight(strokes, dt);
+    drawScreen();
+
+    timeToRest -= dt;
+    if (timeToRest > 0) {
+        lastFrame = now;
+        requestAnimationFrame(animate);
+    } else {
+        lastFrame = null;
+    }
+}
+
+function wake() {
+    const asleep = timeToRest <= 0;
+    timeToRest = REST_AFTER;
+    if (asleep) {
+        requestAnimationFrame(animate);
+    }
+}
+
+function onPointerMove(event) {
+    if (event.pointerType === 'touch') {
+        return; // a moving finger scrolls the page, so only its taps make light
+    }
+
+    pointer = [event.clientX, event.clientY];
+    if (!inside) {
+        inside = true;
+        lead = pointer;
+        tip = pointer;
+    }
+    wake();
+}
+
+// Lifts the pen where the light is, instead of letting it run on to the edge.
+function onPointerLeave() {
+    inside = false;
+    pointer = tip;
+    lead = tip;
+}
+
+function onPointerDown(event) {
+    burst = castRays([event.clientX, event.clientY]);
+    wake();
+}
+
+function start() {
+    programs = {
+        drag: createProgram(DRAG_SHADER),
+        divergence: createProgram(DIVERGENCE_SHADER),
+        pressure: createProgram(PRESSURE_SHADER),
+        evenOut: createProgram(EVEN_OUT_SHADER),
+        pour: createProgram(POUR_SHADER),
+        carry: createProgram(CARRY_SHADER),
+        sharpen: createProgram(SHARPEN_SHADER),
+        glow: createProgram(GLOW_SHADER),
+        blur: createProgram(BLUR_SHADER),
+        screen: createProgram(SCREEN_SHADER),
+    };
+    resize();
+    addEventListener('resize', resize);
+    reducedMotion.addEventListener('change', resize); // starts again from still fluid
+    addEventListener('pointermove', onPointerMove);
+    addEventListener('pointerdown', onPointerDown);
+    document.documentElement.addEventListener('pointerleave', onPointerLeave);
+}
+
+// --- Self-check --------------------------------------------------------------
+// Open the page with #check at the end of its address and look in the console. A line drawn in
+// many small steps must be as bright as one drawn at once, or the trail would change with the
+// speed of the pointer and of the screen.
+
+// Draws a level line, 200 pixels long, and returns the light at its middle.
+function pourLine(pieces) {
+    resize();
+    const [x, y] = [world[0] / 2 - 100, world[1] / 2];
+    for (let i = 0; i < pieces; i += 1) {
+        const stroke = [x + (200 * i) / pieces, y, x + (200 * (i + 1)) / pieces, y];
+        moveLight({ ...NO_RAYS, stroke }, 0);
+    }
+
+    const light = new Float32Array(4);
+    const { framebuffer, width, height } = images.light;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.readPixels(Math.floor(width / 2), Math.floor(height / 2), 1, 1, gl.RGBA, gl.FLOAT, light);
+    return light[0];
+}
+
+function checkItself() {
+    const ratio = pourLine(50) / pourLine(1);
+    const passed = Math.abs(ratio - 1) < 0.01;
+    console.log(`Self-check ${passed ? 'passed' : 'FAILED'}: 50 steps give ${ratio.toFixed(3)} times the light of one.`);
+    resize();
+}
+
+// Without half-float drawing the page simply stays as it is, with no trail.
+// shortcut: if the browser takes the graphics context away, the trail stays off until a reload;
+// handle webglcontextrestored when that starts to matter.
+const canDrawHalfFloats = gl
+    && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+if (canDrawHalfFloats) {
+    start();
+    if (location.hash === '#check') {
+        checkItself();
+    }
+}
+</script>
+</body>
+</html>
